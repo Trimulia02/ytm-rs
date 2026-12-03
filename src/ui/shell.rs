@@ -1240,7 +1240,11 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
                 app.actions.push(Action::OpenLink(link, shift));
             } else if !q.is_empty() {
                 app.suggestions = Default::default();
-                app.actions.push(Action::Go(Page::Search(q)));
+                if app.page == Page::Ibaila {
+                    super::ibaila::open_search(app, ui.ctx(), q);
+                } else {
+                    app.actions.push(Action::Go(Page::Search(q)));
+                }
             }
         }
 
@@ -1415,7 +1419,11 @@ pub fn suggestions(app: &mut App, ctx: &egui::Context) {
                             if pick(&resp) {
                                 app.suggestions = Default::default();
                                 app.search_focused = false;
-                                app.actions.push(Action::Go(Page::Search(term)));
+                                if app.page == Page::Ibaila {
+                                    super::ibaila::open_search(app, ui.ctx(), term);
+                                } else {
+                                    app.actions.push(Action::Go(Page::Search(term)));
+                                }
                                 picked = true;
                                 break;
                             }
