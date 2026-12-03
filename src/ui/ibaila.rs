@@ -45,10 +45,10 @@ fn carousel(app: &mut App, ui: &mut Ui, mid: Rect) {
         return;
     }
     let ctx = ui.ctx().clone();
-    let id = ui.id().with("ibaila-sel");
+    let id = ui.scope_id().with("ibaila-sel");
     let mut sel = ctx.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(cards.len() - 1);
     // Arrow keys and the wheel step it, while no text box has the keyboard.
-    if !ctx.wants_keyboard_input() {
+    if !ctx.egui_wants_keyboard_input() {
         let (l, r) = ctx.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight)));
         sel = if l { sel.saturating_sub(1) } else if r { (sel + 1).min(cards.len() - 1) } else { sel };
     }
@@ -110,13 +110,13 @@ fn carousel(app: &mut App, ui: &mut Ui, mid: Rect) {
 
 /// A search pill under the carousel: Enter opens the results.
 fn search_box(app: &mut App, ui: &mut Ui, mid: Rect) {
-    let id = ui.id().with("ibaila-search");
+    let id = ui.scope_id().with("ibaila-search");
     let mut q = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     let rect = Rect::from_center_size(pos2(mid.center().x, mid.top() + (mid.height() * 0.42).max(190.0) + 250.0), vec2(460.0, 40.0));
     ui.painter().rect_filled(rect, 20.0, theme::glass(0.12));
     ui.painter().rect_stroke(rect, 20.0, egui::Stroke::new(1.0, theme::glass(0.18)), egui::StrokeKind::Inside);
     let inner = rect.shrink2(vec2(18.0, 6.0));
-    let resp = ui.put(inner, egui::TextEdit::singleline(&mut q).hint_text("Search songs, albums, artists").frame(false).font(theme::regular(14.0)).desired_width(inner.width()));
+    let resp = ui.put(inner, egui::TextEdit::singleline(&mut q).hint_text("Search songs, albums, artists").frame(egui::Frame::NONE).font(theme::regular(14.0)).desired_width(inner.width()));
     if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !q.trim().is_empty() {
         app.actions.push(Action::Go(Page::Search(q.trim().to_owned())));
     }
@@ -137,7 +137,7 @@ fn queue_list(app: &mut App, ui: &mut Ui, r: Rect) {
         let current = n == 0 && app.queue.index.is_some();
         // Further down, fainter.
         let fade = if current { 1.0 } else { (1.0 - 0.11 * n as f32).clamp(0.2, 1.0) };
-        let resp = ui.interact(row, ui.id().with(("ibaila-queue", i)), Sense::click());
+        let resp = ui.interact(row, ui.scope_id().with(("ibaila-queue", i)), Sense::click());
         if current {
             painter.rect_filled(row, 14.0, theme::with_alpha(accent, 0.28));
             painter.rect_stroke(row, 14.0, egui::Stroke::new(1.0, theme::glass(0.35)), egui::StrokeKind::Inside);
