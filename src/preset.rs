@@ -1438,10 +1438,6 @@ pub struct AppStyle {
     /// A wash down from the top of the pages: `[colour alpha, px]`, in `page_wash_color`.
     pub page_wash: Option<[f32; 2]>,
     pub page_wash_color: String,
-    /// A glow in the accent colour around the window's edges that swells with the beat: `[px, alpha]`.
-    pub edge_glow: Option<[f32; 2]>,
-    /// A large thin clock and the date at the top of every page.
-    pub clock: bool,
     /// New pages rise this many px as they fade in.
     pub page_rise_px: f32,
     /// Album and playlist pages open under their art, at this opacity, fading out down the header.
@@ -1950,8 +1946,6 @@ impl Default for AppStyle {
             strap_alpha: 1.0,
             page_wash: None,
             page_wash_color: String::new(),
-            edge_glow: None,
-            clock: false,
             page_rise_px: 0.0,
             immersive_header: None,
             header_title_px: 40.0,

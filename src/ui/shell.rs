@@ -229,17 +229,6 @@ pub fn background(app: &mut App, ui: &mut Ui, screen: Rect, now: f64) {
         // Keep text readable: darken toward the bottom and under the sidebar.
         vgradient(&painter, screen, theme::shade(0.12), theme::shade(0.55));
     }
-    if let Some([px, alpha]) = look.app.edge_glow {
-        let level = if app.playing() { app.audio.status.level().min(0.5) } else { 0.0 };
-        edge_glow(&painter, screen, theme::with_alpha(app.accent_color(), (alpha * (1.0 + level * 2.0)).min(1.0)), px * (1.0 + level));
-        if app.playing() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
-        }
-    }
-    if look.app.clock {
-        clock(&painter, screen);
-        ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
-    }
     // A theme's own gradients over the pages.
     // A wash meant for dark pages would only dirty light ones.
     if let Some([a, px]) = look.app.page_wash.filter(|_| !light) {
@@ -2989,63 +2978,5 @@ mod tests {
         // Capsule spans 28..=1428, midpoint 728.
         assert_eq!(box_left + w * 0.5, 728.0);
         assert!(box_left + w <= row.min + 1400.0 - 16.0);
-    }
-}
-
-/// A glow fading inward from each edge of `r`.
-fn edge_glow(painter: &egui::Painter, r: Rect, color: Color32, px: f32) {
-    let mut m = egui::Mesh::default();
-    let mut band = |a: egui::Pos2, b: egui::Pos2, c: egui::Pos2, d: egui::Pos2| {
-        let i = m.vertices.len() as u32;
-        m.colored_vertex(a, color);
-        m.colored_vertex(b, color);
-        m.colored_vertex(c, Color32::TRANSPARENT);
-        m.colored_vertex(d, Color32::TRANSPARENT);
-        m.add_triangle(i, i + 1, i + 2);
-        m.add_triangle(i + 1, i + 3, i + 2);
-    };
-    let (l, t, rt, b) = (r.left(), r.top(), r.right(), r.bottom());
-    band(egui::pos2(l, t), egui::pos2(rt, t), egui::pos2(l, t + px), egui::pos2(rt, t + px));
-    band(egui::pos2(l, b), egui::pos2(rt, b), egui::pos2(l, b - px), egui::pos2(rt, b - px));
-    band(egui::pos2(l, t), egui::pos2(l, b), egui::pos2(l + px, t), egui::pos2(l + px, b));
-    band(egui::pos2(rt, t), egui::pos2(rt, b), egui::pos2(rt - px, t), egui::pos2(rt - px, b));
-    painter.add(egui::Shape::mesh(m));
-}
-
-/// (hour, minute, weekday 0 = Sunday, month 1-12, day) now, local time.
-fn local_now() -> (i64, i64, usize, usize, i64) {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
-        + crate::ytmapi::utc_offset_minutes() as i64 * 60;
-    let (days, sod) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    // Civil date from days since 1970 (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let _ = era;
-    (sod / 3600, sod % 3600 / 60, ((days + 4).rem_euclid(7)) as usize, month as usize, day)
-}
-
-/// A large thin clock with the date over it, centred at the top.
-fn clock(painter: &egui::Painter, screen: Rect) {
-    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let (h, m, wd, mo, d) = local_now();
-    let x = screen.center().x;
-    let ink = theme::text();
-    painter.text(egui::pos2(x, screen.top() + 18.0), egui::Align2::CENTER_TOP, format!("{} {} {}", DAYS[wd], MONTHS[mo - 1], d), theme::regular(14.0), theme::with_alpha(ink, 0.7));
-    painter.text(egui::pos2(x, screen.top() + 36.0), egui::Align2::CENTER_TOP, format!("{h:02}:{m:02}"), theme::regular(72.0), theme::with_alpha(ink, 0.85));
-}
-
-#[cfg(test)]
-mod clock_tests {
-    #[test]
-    fn local_now_is_a_real_time() {
-        let (h, m, wd, mo, d) = super::local_now();
-        assert!(h < 24 && m < 60 && wd < 7 && (1..=12).contains(&mo) && (1..=31).contains(&d));
     }
 }

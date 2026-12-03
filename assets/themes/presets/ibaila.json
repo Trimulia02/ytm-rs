@@ -201,9 +201,9 @@
   },
   "app": {
     "page_bg": "static",
-    "page_dim": 0.0,
-    "sidebar": "floating",
-    "sidebar_alpha": 0.25,
+    "page_dim": 0.45,
+    "sidebar": "transparent",
+    "sidebar_alpha": 0.0,
     "sidebar_border": 0.1,
     "bar_alpha": 0.45,
     "chip": "tonal",
@@ -282,7 +282,8 @@
     "nav_item": {
       "radius": 12,
       "hover": 0.1,
-      "selected": 0.15
+      "selected": 0.15,
+      "rail": true
     },
     "chip_look": {
       "fill": 0.1,
@@ -358,11 +359,6 @@
     },
     "card_fill": 0.0,
     "card_stroke": 0.0,
-    "edge_glow": [
-      70,
-      0.55
-    ],
-    "clock": true,
     "nav": "pill"
   }
 }
