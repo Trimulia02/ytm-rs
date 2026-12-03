@@ -170,8 +170,8 @@
     }
   },
   "chrome": {
-    "bar_color": "#0b0b0e",
-    "progress_at": "top",
+    "bar_color": "#14141a",
+    "progress_at": "bottom",
     "progress_px": 4,
     "progress_color": "accent",
     "progress_radius": 60,
@@ -179,15 +179,33 @@
     "progress_track": 0.15,
     "play_button": "bare",
     "bar_layout": "song_middle",
-    "bar_np_alpha": 0
+    "bar_np_alpha": 0,
+    "player_bar": "floating",
+    "bar_height": 56,
+    "bar_radius": 50,
+    "bar_margin": [
+      14,
+      22
+    ],
+    "bar_max_px": 740.0,
+    "bar_pad": [
+      22,
+      0
+    ],
+    "bar_shadow": [
+      10,
+      40,
+      0.5
+    ],
+    "bar_border_alpha": 0.1
   },
   "app": {
     "page_bg": "static",
     "page_dim": 0.0,
-    "sidebar": "glass",
-    "sidebar_alpha": 0.0,
+    "sidebar": "floating",
+    "sidebar_alpha": 0.25,
     "sidebar_border": 0.1,
-    "bar_alpha": 0.0,
+    "bar_alpha": 0.45,
     "chip": "tonal",
     "chip_radius": 12,
     "card_radius": 22,
@@ -344,6 +362,7 @@
       70,
       0.55
     ],
-    "clock": true
+    "clock": true,
+    "nav": "pill"
   }
 }
