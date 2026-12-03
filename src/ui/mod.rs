@@ -18,6 +18,7 @@ mod dialogs;
 mod find;
 mod hotkeys;
 mod integrations;
+mod ibaila;
 mod jam;
 mod karaoke;
 mod lists;
@@ -91,6 +92,8 @@ pub enum Page {
     Transfer,
     /// Listen together.
     Jam,
+    /// The iBaila screen.
+    Ibaila,
 }
 
 #[derive(Clone, Copy, PartialEq, Hash, Debug)]
