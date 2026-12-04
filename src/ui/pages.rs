@@ -39,6 +39,10 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     // Each page (each album, each search) keeps its own scroll position.
     // A search's Show all too, so closing it goes back to where the results were.
     let mut area = egui::ScrollArea::vertical().id_salt(("page", &page, app.search_all_shown())).auto_shrink(false);
+    // The iBaila screen is one fixed view: the wheel turns its carousel, not the page.
+    if page == Page::Ibaila {
+        area = area.scroll(false);
+    }
     // At the window's right edge: clear of where it resizes the window.
     ui.spacing_mut().scroll.bar_outer_margin += super::titlebar::edge_inset();
     // Dev hook: YTM_SCROLL=<px> pins the page scroll, for screenshots of lower sections.

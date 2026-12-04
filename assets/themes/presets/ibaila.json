@@ -197,7 +197,8 @@
       40,
       0.5
     ],
-    "bar_border_alpha": 0.1
+    "bar_border_alpha": 0.1,
+    "minimal_bar": true
   },
   "app": {
     "page_bg": "static",
@@ -233,11 +234,6 @@
       "item_radius": 8
     },
     "glass": {
-      "top_bar": [
-        25,
-        1,
-        1
-      ],
       "menu": [
         8,
         2,
@@ -265,10 +261,6 @@
       ]
     },
     "top_bar": {
-      "band": [
-        0,
-        90
-      ],
       "hide_logo": true
     },
     "toast_look": {
@@ -361,6 +353,7 @@
     "card_fill": 0.0,
     "card_stroke": 0.0,
     "nav": "pill",
-    "settings_corner": true
+    "settings_corner": true,
+    "hide_header": true
   }
 }

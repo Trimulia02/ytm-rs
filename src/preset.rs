@@ -1126,6 +1126,8 @@ pub struct Chrome {
     pub bar_margin: [f32; 2],
     /// A floating bar's widest, points.
     pub bar_max_px: Option<f32>,
+    /// A compact floating bar: transport, the song with its progress line, lyrics, queue, volume.
+    pub minimal_bar: bool,
     pub progress_at: ProgressAt,
     pub progress_px: f32,
     /// "accent", "white" or "#rrggbb".
@@ -1258,6 +1260,7 @@ impl Default for Chrome {
             bar_color: String::new(),
             bar_margin: [14.0, 14.0],
             bar_max_px: None,
+            minimal_bar: false,
             progress_at: ProgressAt::Top,
             progress_px: 3.0,
             progress_color: "accent".into(),
@@ -1441,6 +1444,8 @@ pub struct AppStyle {
     /// Settings is a gear in the window's bottom-left corner, beside a floating player
     /// bar, rather than the last row of the sidebar.
     pub settings_corner: bool,
+    /// No top bar: back, forward, refresh, search and the account float over the page.
+    pub hide_header: bool,
     /// New pages rise this many px as they fade in.
     pub page_rise_px: f32,
     /// Album and playlist pages open under their art, at this opacity, fading out down the header.
@@ -1952,6 +1957,7 @@ impl Default for AppStyle {
             page_wash: None,
             page_wash_color: String::new(),
             settings_corner: false,
+            hide_header: false,
             page_rise_px: 0.0,
             immersive_header: None,
             header_title_px: 40.0,

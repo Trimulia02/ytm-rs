@@ -2340,8 +2340,13 @@ impl eframe::App for App {
                     let page_id = egui::Id::unique("main-page");
                     if !under_top && !under_bar {
                         self.page_insets = [0.0, 0.0];
-                        shell::top_bar(self, ui);
-                        ui.add_space(6.0);
+                        if app_style.hide_header {
+                            // No bar: the page starts under the floating buttons.
+                            ui.add_space(46.0);
+                        } else {
+                            shell::top_bar(self, ui);
+                            ui.add_space(6.0);
+                        }
                         ui.scope_builder(egui::UiBuilder::new().scope_id(page_id), |ui| pages::page(self, ui, now));
                         return;
                     }

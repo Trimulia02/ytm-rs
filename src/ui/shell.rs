@@ -934,7 +934,7 @@ pub fn sidebar_resize_handle(app: &mut App, ctx: &egui::Context, drawn: Rect) {
 
 /// Round button with a clockwise arrow, drawn like the icon font's (Lucide's rotate-cw),
 /// which the bundled subset doesn't have.
-fn refresh_button(ui: &mut Ui) -> egui::Response {
+pub(super) fn refresh_button(ui: &mut Ui) -> egui::Response {
     const SIZE: f32 = 18.0;
     let d = SIZE + 18.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(d), Sense::click());
@@ -1277,7 +1277,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
 
 /// The account button: the picture, or the name's first letter, or a person when signed
 /// out, `radius` round in `r`; to the account's settings when clicked.
-fn account_button(app: &mut App, ui: &mut Ui, r: Rect, resp: egui::Response, radius: f32) {
+pub(super) fn account_button(app: &mut App, ui: &mut Ui, r: Rect, resp: egui::Response, radius: f32) {
     let resp = named(resp, crate::tr!("settings-account")).on_hover_cursor(egui::CursorIcon::PointingHand);
     let initial = app.account_name.as_deref().and_then(|n| n.chars().next()).unwrap_or('?');
     let scale = radius / 18.0;
@@ -1632,6 +1632,10 @@ pub fn floating_bar(app: &mut App, ui: &mut Ui, slot: Rect, now: f64) {
     if app.look().app.settings_corner {
         let bar = floating_rect(app.look(), slot);
         settings_gear(app, ui, slot, bar);
+    }
+    if app.look().chrome.minimal_bar {
+        super::ibaila::minimal_bar(app, ui, slot, now);
+        return;
     }
     let look = app.look();
     let r = floating_rect(look, slot);

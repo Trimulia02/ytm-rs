@@ -2,11 +2,11 @@
 //! album carousel in the middle (search stays the top bar's). Reached from the
 //! sidebar; the player bar and the theme's background stay as they are.
 
-use egui::{Align2, Color32, Rect, RichText, Sense, Ui, pos2, vec2};
+use egui::{Align2, Color32, Pos2, Rect, RichText, Sense, Ui, pos2, vec2};
 
 use super::{Action, App, Page, widgets};
 use crate::model::{Card, ShelfKind, Target, Thumb, Track};
-use crate::theme;
+use crate::theme::{self, icon};
 
 const LIST_W: f32 = 300.0;
 const ROW_H: f32 = 58.0;
@@ -19,7 +19,6 @@ pub fn page(app: &mut App, ui: &mut Ui, _now: f64) {
     queue_list(app, ui, Rect::from_min_size(area.min + vec2(8.0, 0.0), vec2(LIST_W, area.height())));
     let mid = Rect::from_min_max(pos2(area.left() + LIST_W + 40.0, area.top()), pos2(area.right() - 24.0, area.bottom()));
     carousel(app, ui, mid);
-    video_button(app, ui, mid);
     panel(app, ui, mid);
 }
 
@@ -39,24 +38,6 @@ pub fn video_background(app: &mut App, ui: &mut Ui, area: Rect) -> bool {
     // Keeps the list and the cards readable over a bright picture.
     painter.rect_filled(area, 0.0, theme::shade(0.38));
     true
-}
-
-/// A switch for the song's music video, where it has one.
-fn video_button(app: &mut App, ui: &mut Ui, mid: Rect) {
-    let has = app.current().is_some_and(|t| t.has_video()) || app.song_video().is_some();
-    if !has {
-        return;
-    }
-    let on = app.video_picked();
-    let b = Rect::from_center_size(pos2(mid.right() - 56.0, mid.bottom() - 36.0), vec2(96.0, 34.0));
-    let p = ui.painter();
-    p.rect_filled(b, 17.0, if on { theme::with_alpha(app.accent_color(), 0.55) } else { theme::glass(0.14) });
-    p.rect_stroke(b, 17.0, egui::Stroke::new(1.0, theme::glass(0.2)), egui::StrokeKind::Inside);
-    p.text(b.center(), Align2::CENTER_CENTER, if on { "Video on" } else { "Video" }, theme::semibold(13.0), theme::text());
-    if ui.interact(b, ui.scope_id().with("ibaila-video"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-        let on_song = app.current().is_some_and(|t| !t.has_video());
-        app.actions.push(if on_song { Action::SongVideo(!on) } else { Action::ToggleVideo });
-    }
 }
 
 /// What the glass panel over the carousel shows.
@@ -339,24 +320,24 @@ fn carousel(app: &mut App, ui: &mut Ui, mid: Rect) {
         let off = if a <= 1.0 { 190.0 * a } else { 190.0 + 105.0 * (a - 1.0) } * d.signum();
         let h = w + 56.0 * (w / 200.0);
         let c = &cards[i];
-        // Turned toward the middle: the side facing it nearer, so taller.
-        let theta = 0.75 * d.clamp(-1.0, 1.0);
-        let face = Face { center: pos2(center.x + off, center.y), w, h, theta };
-        let rect = face.bounds();
-        face.fill(&painter, 0.0, 1.0, 0.0, h, None, theme::glass(0.12));
-        let (art_u, art_v) = (8.0 / w, (8.0, 8.0 + w - 16.0));
-        match widgets::cover_texture(ui, &c.thumbs, (w * 2.0) as u32) {
-            Some((tex, uv)) => face.fill(&painter, art_u, 1.0 - art_u, art_v.0, art_v.1, Some((tex, uv)), Color32::WHITE),
-            None => face.fill(&painter, art_u, 1.0 - art_u, art_v.0, art_v.1, None, theme::glass(0.1)),
-        }
-        face.outline(&painter, theme::glass(0.2));
         let k = w / 200.0;
+        // Turned toward the middle: the side facing it nearer, so taller.
+        let face = Face { center: pos2(center.x + off, center.y), w, h, theta: 0.75 * d.clamp(-1.0, 1.0) };
+        let rect = face.bounds();
+        let body = Rect::from_min_size(pos2(0.0, 0.0), vec2(w, h));
+        face.rounded(&painter, body, 22.0 * k, None, theme::glass(0.14));
+        let art = Rect::from_min_size(pos2(9.0 * k, 9.0 * k), vec2(w - 18.0 * k, w - 18.0 * k));
+        match widgets::cover_texture(ui, &c.thumbs, (w * 2.0) as u32) {
+            Some(t) => face.rounded(&painter, art, 15.0 * k, Some(t), Color32::WHITE),
+            None => face.rounded(&painter, art, 15.0 * k, None, theme::glass(0.1)),
+        }
+        face.outline(&painter, body, 22.0 * k, theme::glass(0.22));
+        let at = |v: f32| face.project_px(w / 2.0, v);
         let clip = painter.with_clip_rect(rect.shrink2(vec2(8.0, 0.0)));
-        let mid_x = face.project(0.5, art_v.1 + 16.0 * k).x;
-        clip.text(pos2(mid_x, face.project(0.5, art_v.1 + 16.0 * k).y), Align2::CENTER_CENTER, &c.title, theme::semibold(14.0 * k), theme::text());
-        clip.text(pos2(mid_x, face.project(0.5, art_v.1 + 36.0 * k).y), Align2::CENTER_CENTER, &c.subtitle, theme::regular(12.0 * k), theme::with_alpha(theme::text(), 0.6));
+        clip.text(at(art.bottom() + 17.0 * k), Align2::CENTER_CENTER, &c.title, theme::semibold(14.0 * k * face.scale(0.5)), theme::text());
+        clip.text(at(art.bottom() + 37.0 * k), Align2::CENTER_CENTER, &c.subtitle, theme::regular(12.0 * k * face.scale(0.5)), theme::with_alpha(theme::text(), 0.6));
         // Dimmer with distance.
-        face.fill(&painter, 0.0, 1.0, 0.0, h, None, theme::shade((0.16 * a).min(0.5)));
+        face.rounded(&painter, body, 22.0 * k, None, theme::shade((0.16 * a).min(0.5)));
         let resp = ui.interact(rect, id.with(("card", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.clicked() {
             clicked = Some(i);
@@ -384,40 +365,47 @@ fn carousel(app: &mut App, ui: &mut Ui, mid: Rect) {
     }
 }
 
-/// "Continue Playing": the song now playing as a bright card, the ones after it fading out.
+/// "Continue Playing": the song now playing as a bright card, the ones after it fading
+/// out, the whole list leaning into the screen as in iBaila.
 fn queue_list(app: &mut App, ui: &mut Ui, r: Rect) {
     let accent = app.accent_color();
     let painter = ui.painter().clone();
-    painter.text(r.min + vec2(0.0, 18.0), Align2::LEFT_CENTER, "Continue Playing", theme::semibold(18.0), theme::text());
     let from = app.queue.index.unwrap_or(0);
-    let mut y = r.top() + 46.0;
+    let shown = (from..app.queue.entries.len()).take(SHOWN).collect::<Vec<_>>();
+    let h = 52.0 + SHOWN as f32 * (ROW_H + 4.0);
+    let face = Face { center: pos2(r.left() + LIST_W / 2.0, r.top() + h / 2.0), w: LIST_W, h, theta: 0.42 };
+    face.text(&painter, 0.0, 18.0, LIST_W, "Continue Playing", 18.0, true, theme::text());
     let mut jump = None;
-    for (n, i) in (from..app.queue.entries.len()).take(SHOWN).enumerate() {
+    for (n, &i) in shown.iter().enumerate() {
         let t = &app.queue.entries[i].track;
-        let row = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), ROW_H));
+        let y = 46.0 + n as f32 * (ROW_H + 4.0);
+        let row = Rect::from_min_size(pos2(0.0, y), vec2(LIST_W, ROW_H));
         let current = n == 0 && app.queue.index.is_some();
         // Further down, fainter.
         let fade = if current { 1.0 } else { (1.0 - 0.11 * n as f32).clamp(0.2, 1.0) };
-        let resp = ui.interact(row, ui.scope_id().with(("ibaila-queue", i)), Sense::click());
+        let bounds = Rect::from_two_pos(face.project_px(0.0, y), face.project_px(LIST_W, y + ROW_H)).union(Rect::from_two_pos(face.project_px(0.0, y + ROW_H), face.project_px(LIST_W, y)));
+        let resp = ui.interact(bounds, ui.scope_id().with(("ibaila-queue", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         if current {
-            painter.rect_filled(row, 14.0, theme::with_alpha(accent, 0.28));
-            painter.rect_stroke(row, 14.0, egui::Stroke::new(1.0, theme::glass(0.35)), egui::StrokeKind::Inside);
+            face.rounded(&painter, row, 16.0, None, theme::with_alpha(accent, 0.3));
+            face.outline(&painter, row, 16.0, theme::glass(0.4));
         } else if resp.hovered() {
-            painter.rect_filled(row, 14.0, theme::glass(0.08));
+            face.rounded(&painter, row, 16.0, None, theme::glass(0.1));
         }
         let art = Rect::from_min_size(row.min + vec2(8.0, 8.0), vec2(ROW_H - 16.0, ROW_H - 16.0));
-        widgets::paint_cover(ui, art, &t.thumbs, 8.0, 0.0);
-        let ink = |a: f32| theme::with_alpha(theme::text(), a * fade);
-        let x = art.right() + 10.0;
+        let tint = Color32::WHITE.gamma_multiply(fade);
+        match widgets::cover_texture(ui, &t.thumbs, 120) {
+            Some(tex) => face.rounded(&painter, art, 9.0, Some(tex), tint),
+            None => face.rounded(&painter, art, 9.0, None, theme::glass(0.1 * fade)),
+        }
+        let x = art.right() + 12.0;
         let who = t.artists.first().map_or("", |a| a.name.as_str());
-        painter.with_clip_rect(row.shrink2(vec2(6.0, 0.0))).text(pos2(x, row.center().y - 8.0), Align2::LEFT_CENTER, &t.title, theme::semibold(14.0), ink(1.0));
-        painter.with_clip_rect(row.shrink2(vec2(6.0, 0.0))).text(pos2(x, row.center().y + 10.0), Align2::LEFT_CENTER, who, theme::regular(12.0), ink(0.6));
+        face.text(&painter, x, row.center().y - 9.0, row.right() - x - 8.0, &t.title, 14.0, true, theme::with_alpha(theme::text(), fade));
+        face.text(&painter, x, row.center().y + 11.0, row.right() - x - 8.0, who, 12.0, false, theme::with_alpha(theme::text(), 0.6 * fade));
         if resp.clicked() {
             jump = Some(if current { Action::TogglePlay } else { Action::QueueJump(i) });
         }
-        y += ROW_H + 4.0;
     }
-    if from >= app.queue.entries.len() {
+    if shown.is_empty() {
         painter.text(r.min + vec2(0.0, 70.0), Align2::LEFT_CENTER, "Nothing queued", theme::regular(14.0), Color32::from_white_alpha(120));
     }
     if let Some(a) = jump {
@@ -425,7 +413,8 @@ fn queue_list(app: &mut App, ui: &mut Ui, r: Rect) {
     }
 }
 
-/// A card seen as if turned about its vertical axis by `theta`, drawn in perspective.
+/// A flat card seen as if turned about its vertical axis by `theta`, drawn in perspective.
+/// Its own coordinates are px from its top-left: `x` across (0..`w`), `y` down (0..`h`).
 struct Face {
     center: egui::Pos2,
     w: f32,
@@ -436,54 +425,327 @@ struct Face {
 impl Face {
     /// Distance of the eye: the smaller, the stronger the foreshortening.
     const EYE: f32 = 900.0;
-    const STRIPS: usize = 16;
 
-    /// Where `u` (0..1 across) and `v` (px down from the top) land on screen.
-    fn project(&self, u: f32, v: f32) -> egui::Pos2 {
-        let x = (u - 0.5) * self.w;
+    /// How much larger or smaller the card looks at `u` (0..1 across).
+    fn scale(&self, u: f32) -> f32 {
+        Self::EYE / (Self::EYE + (u - 0.5) * self.w * self.theta.sin())
+    }
+
+    /// Where the point `x`, `y` px of the card lands on screen.
+    fn project_px(&self, x: f32, y: f32) -> egui::Pos2 {
+        let u = x / self.w;
         let (sin, cos) = self.theta.sin_cos();
-        let s = Self::EYE / (Self::EYE + x * sin);
-        pos2(self.center.x + x * cos * s, self.center.y + (v - self.h / 2.0) * s)
+        let off = (u - 0.5) * self.w;
+        let s = Self::EYE / (Self::EYE + off * sin);
+        pos2(self.center.x + off * cos * s, self.center.y + (y - self.h / 2.0) * s)
     }
 
     fn bounds(&self) -> Rect {
-        let mut r = Rect::from_two_pos(self.project(0.0, 0.0), self.project(1.0, self.h));
-        for &(u, v) in &[(0.0, self.h), (1.0, 0.0)] {
-            r = r.union(Rect::from_two_pos(self.project(u, v), self.project(u, v)));
-        }
-        r
+        let pts = [self.project_px(0.0, 0.0), self.project_px(self.w, 0.0), self.project_px(0.0, self.h), self.project_px(self.w, self.h)];
+        pts.iter().fold(Rect::from_min_max(pts[0], pts[0]), |r, p| r.union(Rect::from_min_max(*p, *p)))
     }
 
-    /// A band of the card from `u0` to `u1` and `v0` to `v1` px, a flat colour or a picture
-    /// (`uv`: the part of the texture the whole band shows).
-    fn fill(&self, painter: &egui::Painter, u0: f32, u1: f32, v0: f32, v1: f32, tex: Option<(egui::TextureId, Rect)>, tint: Color32) {
+    /// The edge of a rounded rectangle, in the card's own px, corner by corner.
+    fn ring(r: Rect, radius: f32) -> Vec<(f32, f32)> {
+        const ARC: usize = 7;
+        let radius = radius.min(r.width() / 2.0).min(r.height() / 2.0);
+        let corners = [(r.right() - radius, r.top() + radius, -90.0_f32), (r.right() - radius, r.bottom() - radius, 0.0), (r.left() + radius, r.bottom() - radius, 90.0), (r.left() + radius, r.top() + radius, 180.0)];
+        let mut out = Vec::with_capacity(4 * (ARC + 1));
+        for (cx, cy, from) in corners {
+            for n in 0..=ARC {
+                let a = (from + 90.0 * n as f32 / ARC as f32).to_radians();
+                out.push((cx + radius * a.cos(), cy + radius * a.sin()));
+            }
+        }
+        out
+    }
+
+    /// A rounded rectangle of the card, flat-coloured or showing a picture (the square `tex`
+    /// names, laid over it).
+    fn rounded(&self, painter: &egui::Painter, r: Rect, radius: f32, tex: Option<(egui::TextureId, Rect)>, tint: Color32) {
         let mut m = match tex {
             Some((id, _)) => egui::Mesh::with_texture(id),
             None => egui::Mesh::default(),
         };
-        let white = egui::epaint::WHITE_UV;
-        for n in 0..=Self::STRIPS {
-            let t = n as f32 / Self::STRIPS as f32;
-            let u = u0 + (u1 - u0) * t;
-            let (top, bottom) = (self.project(u, v0), self.project(u, v1));
-            let (uv_t, uv_b) = match tex {
-                Some((_, r)) => (pos2(r.left() + r.width() * t, r.top()), pos2(r.left() + r.width() * t, r.bottom())),
-                None => (white, white),
-            };
-            m.vertices.push(egui::epaint::Vertex { pos: top, uv: uv_t, color: tint });
-            m.vertices.push(egui::epaint::Vertex { pos: bottom, uv: uv_b, color: tint });
-            if n > 0 {
-                let k = n as u32 * 2;
-                m.add_triangle(k - 2, k - 1, k);
-                m.add_triangle(k - 1, k + 1, k);
-            }
+        let uv_at = |x: f32, y: f32| match tex {
+            Some((_, t)) => pos2(t.left() + t.width() * (x - r.left()) / r.width(), t.top() + t.height() * (y - r.top()) / r.height()),
+            None => egui::epaint::WHITE_UV,
+        };
+        let (cx, cy) = (r.center().x, r.center().y);
+        m.vertices.push(egui::epaint::Vertex { pos: self.project_px(cx, cy), uv: uv_at(cx, cy), color: tint });
+        let ring = Self::ring(r, radius);
+        for &(x, y) in &ring {
+            m.vertices.push(egui::epaint::Vertex { pos: self.project_px(x, y), uv: uv_at(x, y), color: tint });
+        }
+        for n in 0..ring.len() as u32 {
+            m.add_triangle(0, 1 + n, 1 + (n + 1) % ring.len() as u32);
         }
         painter.add(egui::Shape::mesh(m));
     }
 
-    fn outline(&self, painter: &egui::Painter, color: Color32) {
-        let mut ring: Vec<egui::Pos2> = (0..=Self::STRIPS).map(|n| self.project(n as f32 / Self::STRIPS as f32, 0.0)).collect();
-        ring.extend((0..=Self::STRIPS).rev().map(|n| self.project(n as f32 / Self::STRIPS as f32, self.h)));
-        painter.add(egui::Shape::closed_line(ring, egui::Stroke::new(1.0, color)));
+    fn outline(&self, painter: &egui::Painter, r: Rect, radius: f32, color: Color32) {
+        let pts = Self::ring(r, radius).into_iter().map(|(x, y)| self.project_px(x, y)).collect();
+        painter.add(egui::Shape::closed_line(pts, egui::Stroke::new(1.0, color)));
+    }
+
+    /// `text` with its left end at `x`, `y` px of the card, following the card's slant.
+    fn text(&self, painter: &egui::Painter, x: f32, y: f32, width: f32, text: &str, size: f32, bold: bool, color: Color32) {
+        let s = self.scale(x / self.w);
+        let font = if bold { theme::semibold(size * s) } else { theme::regular(size * s) };
+        let job = egui::text::LayoutJob {
+            wrap: egui::text::TextWrapping { max_width: width * s, max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') },
+            ..egui::text::LayoutJob::single_section(text.to_owned(), egui::TextFormat::simple(font, color))
+        };
+        let galley = painter.layout_job(job);
+        let (p0, p1) = (self.project_px(x, y), self.project_px(x + 100.0, y));
+        let angle = (p1.y - p0.y).atan2(p1.x - p0.x);
+        // Its middle on the line, turned about its start.
+        let drop = galley.size().y / 2.0;
+        let pos = p0 + vec2(-angle.sin() * -drop, angle.cos() * -drop);
+        painter.add(egui::epaint::TextShape::new(pos, galley, color).with_angle(angle));
+    }
+}
+
+// ------------------------------------------------------------------ the bar
+
+const BAR_W: f32 = 780.0;
+
+fn frost(ui: &Ui, r: Rect, radius: f32) {
+    crate::shader::frost(ui.painter(), r, crate::shader::Frost { look: [22.0, 1.25, 1.0], radius, opacity: 1.0, fade: 0.0 });
+}
+
+/// A round glass button of `radius` at `c`; `draw` paints what's on it.
+fn round_button(ui: &mut Ui, c: Pos2, radius: f32, id: &str, active: bool, name: &str, draw: impl FnOnce(&Ui, Pos2, Color32)) -> egui::Response {
+    let r = Rect::from_center_size(c, vec2(radius * 2.0, radius * 2.0));
+    let resp = ui.interact(r, ui.scope_id().with(id), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let resp = widgets::named(resp, name);
+    frost(ui, r, radius);
+    let a = if active { 0.3 } else if resp.hovered() { 0.22 } else { 0.14 };
+    ui.painter().circle_filled(c, radius, theme::glass(a));
+    ui.painter().circle_stroke(c, radius, egui::Stroke::new(1.0, theme::glass(0.18)));
+    draw(ui, c, theme::text());
+    resp
+}
+
+fn set_video(app: &mut App, on: bool) {
+    let on_song = app.current().is_some_and(|t| !t.has_video());
+    app.actions.push(if on_song { Action::SongVideo(on) } else { Action::ToggleVideo });
+}
+
+/// The compact floating player: transport, the song with its progress line, lyrics, queue
+/// and volume; Settings' gear, the round buttons and the search float around it.
+pub fn minimal_bar(app: &mut App, ui: &mut Ui, slot: Rect, now: f64) {
+    let ctx = ui.ctx().clone();
+    let full = super::shell::floating_rect(app.look(), slot);
+    let r = Rect::from_center_size(full.center(), vec2(full.width().min(BAR_W), full.height().min(54.0)));
+    let clear = app.page == Page::Ibaila && app.shown_video().is_some();
+    let radius = r.height() / 2.0;
+    ui.interact(r, ui.scope_id().with("bar-back"), Sense::click());
+    widgets::soft_shadow(ui, r.translate(vec2(0.0, 10.0)), radius, 40.0, 0.5);
+    frost(ui, r, radius);
+    ui.painter().rect_filled(r, radius, theme::with_alpha(Color32::from_rgb(20, 20, 26), if clear { 0.18 } else { 0.55 }));
+    ui.painter().rect_stroke(r, radius, egui::Stroke::new(1.0, theme::glass(0.14)), egui::StrokeKind::Inside);
+    let cy = r.center().y;
+    let track = app.current().cloned();
+    let playing = app.playing();
+    let accent = app.accent_color();
+
+    // Transport.
+    let ctl = |ui: &mut Ui, x: f32, glyph: char, name: &str, active: bool, size: f32| -> bool {
+        let rect = Rect::from_center_size(pos2(x, cy), vec2(36.0, 36.0));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        let resp = widgets::icon_button(&mut child, glyph, size, name, active);
+        if active {
+            ui.painter().circle_filled(pos2(x, rect.bottom() - 1.0), 2.0, accent);
+        }
+        resp.clicked()
+    };
+    let x0 = r.left() + 30.0;
+    if ctl(ui, x0, icon::SHUFFLE, crate::tr!("ui-shuffle"), app.queue.shuffled(), 15.0) {
+        app.toggle_shuffle();
+    }
+    if ctl(ui, x0 + 38.0, icon::SKIP_BACK, crate::tr!("ui-previous"), false, 18.0) {
+        app.prev();
+    }
+    let play = pos2(x0 + 80.0, cy);
+    let presp = ui.interact(Rect::from_center_size(play, vec2(36.0, 36.0)), ui.scope_id().with("play"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let presp = widgets::named(presp, if playing { crate::tr!("ui-pause") } else { crate::tr!("ui-play") });
+    if presp.hovered() {
+        ui.painter().circle_filled(play, 18.0, theme::glass(0.12));
+    }
+    if playing || app.buffering {
+        widgets::pause_bars(ui, play, 8.0, theme::text());
+    } else {
+        widgets::play_triangle(ui, play, 9.0, theme::text());
+    }
+    if presp.clicked() {
+        app.toggle();
+    }
+    if ctl(ui, x0 + 122.0, icon::SKIP_FORWARD, crate::tr!("ui-next"), false, 18.0) {
+        app.next();
+    }
+    let (rep_icon, rep_on) = match app.queue.repeat {
+        super::queue::Repeat::Off => (icon::REPEAT, false),
+        super::queue::Repeat::All => (icon::REPEAT, true),
+        super::queue::Repeat::One => (icon::REPEAT_1, true),
+    };
+    if ctl(ui, x0 + 160.0, rep_icon, crate::tr!("ui-repeat"), rep_on, 15.0) {
+        app.queue.repeat = app.queue.repeat.next();
+    }
+
+    // Right: lyrics, queue, volume.
+    let vol = app.audio.volume();
+    if ctl(ui, r.right() - 30.0, if vol <= 0.0 { icon::VOLUME_X } else { icon::VOLUME_2 }, crate::tr!("ui-volume"), false, 16.0) {
+        super::mini::toggle_mute(app, ui);
+    }
+    if ctl(ui, r.right() - 68.0, icon::LIST_MUSIC, crate::tr!("ui-queue"), app.queue_shown(), 16.0) {
+        app.toggle_queue();
+    }
+    if ctl(ui, r.right() - 106.0, icon::MIC_VOCAL, crate::tr!("settings-lyrics"), app.np_open && app.np_tab == super::NpTab::Lyrics, 16.0) {
+        app.toggle_lyrics();
+    }
+
+    // The song, with its progress line under it.
+    if let Some(t) = &track {
+        let thumb = Rect::from_center_size(pos2(x0 + 214.0, cy - 2.0), vec2(34.0, 34.0));
+        widgets::paint_cover(ui, thumb, &t.thumbs, 6.0, 0.0);
+        let text_l = thumb.right() + 10.0;
+        let text_r = r.right() - 126.0;
+        let clip = ui.painter().with_clip_rect(Rect::from_min_max(pos2(text_l, r.top()), pos2(text_r, r.bottom())));
+        clip.text(pos2(text_l, cy - 11.0), Align2::LEFT_CENTER, &t.title, theme::semibold(13.0), theme::text());
+        clip.text(pos2(text_l, cy + 5.0), Align2::LEFT_CENTER, t.artist_line(), theme::regular(11.5), theme::with_alpha(theme::text(), 0.6));
+        let line = Rect::from_min_max(pos2(thumb.left(), r.bottom() - 11.0), pos2(text_r, r.bottom() - 8.0));
+        let status = app.audio.status.clone();
+        let total = status.duration().map(|d| d.as_secs_f32()).or(t.duration.map(|d| d as f32)).unwrap_or(0.0);
+        let pos = app.seek_drag.unwrap_or(status.position_smooth().as_secs_f32()).min(total.max(0.0));
+        ui.painter().rect_filled(line, 2.0, theme::glass(0.2));
+        if total > 0.0 {
+            ui.painter().rect_filled(Rect::from_min_size(line.min, vec2(line.width() * (pos / total).clamp(0.0, 1.0), line.height())), 2.0, theme::text());
+        }
+        let hit = ui.interact(line.expand2(vec2(0.0, 7.0)), ui.scope_id().with("seek"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        if total > 0.0
+            && let Some(p) = hit.interact_pointer_pos()
+        {
+            let to = ((p.x - line.left()) / line.width()).clamp(0.0, 1.0) * total;
+            if hit.dragged() {
+                app.seek_drag = Some(to);
+            }
+            if hit.drag_stopped() || hit.clicked() {
+                app.seek_drag = None;
+                app.actions.push(Action::Seek(to));
+            }
+        }
+    }
+    if playing {
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    }
+    floating_controls(app, ui, r, now);
+}
+
+/// Everything that floats over the screen: back, forward and refresh at the top left;
+/// search, the video switch and the account over the player's right end.
+fn floating_controls(app: &mut App, ui: &mut Ui, bar: Rect, _now: f64) {
+    let ctx = ui.ctx().clone();
+    let screen = ctx.content_rect();
+    let x = screen.left() + super::shell::rail_w(app) + 26.0;
+    let y = screen.top() + 30.0;
+    if round_button(ui, pos2(x, y), 17.0, "nav-back", false, crate::tr!("nav-back"), |ui, c, col| widgets::icon_at(ui, c, icon::CHEVRON_LEFT, 17.0, col)).clicked() {
+        app.nav_back(&ctx);
+    }
+    if round_button(ui, pos2(x + 42.0, y), 17.0, "nav-forward", false, crate::tr!("nav-forward"), |ui, c, col| widgets::icon_at(ui, c, icon::CHEVRON_RIGHT, 17.0, col)).clicked() {
+        app.nav_forward();
+    }
+    let rr = Rect::from_center_size(pos2(x + 84.0, y), vec2(34.0, 34.0));
+    frost(ui, rr, 17.0);
+    ui.painter().circle_filled(rr.center(), 17.0, theme::glass(0.14));
+    ui.painter().circle_stroke(rr.center(), 17.0, egui::Stroke::new(1.0, theme::glass(0.18)));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rr));
+    if super::shell::refresh_button(&mut child).clicked() {
+        app.refresh();
+    }
+
+    // Over the player's right end.
+    let by = bar.top() - 30.0;
+    let acc = pos2(bar.right() - 20.0, by);
+    let resp = ui.interact(Rect::from_center_size(acc, vec2(40.0, 40.0)), ui.scope_id().with("account"), Sense::click());
+    super::shell::account_button(app, ui, Rect::from_center_size(acc, vec2(28.0, 28.0)), resp, 14.0);
+
+    let search_id = egui::Id::new("ibaila-search-open");
+    let open = ctx.data(|d| d.get_temp::<bool>(search_id)).unwrap_or(false);
+    if round_button(ui, pos2(bar.right() - 64.0, by), 20.0, "search", open, "Search", |ui, c, col| widgets::icon_at(ui, c, icon::SEARCH, 17.0, col)).clicked() {
+        ctx.data_mut(|d| d.insert_temp(search_id, !open));
+        ctx.data_mut(|d| d.insert_temp(search_id.with("focus"), !open));
+    }
+
+    video_switch(app, ui, pos2(bar.right() - 108.0, by));
+    if open {
+        search_field(app, ui, bar);
+    }
+}
+
+/// The search field over the player, for what the top bar's box did.
+fn search_field(app: &mut App, ui: &mut Ui, bar: Rect) {
+    let ctx = ui.ctx().clone();
+    let id = egui::Id::new("ibaila-search-open");
+    let w = (bar.width() - 170.0).clamp(180.0, 470.0);
+    let r = Rect::from_min_size(pos2(bar.left() + 4.0, bar.top() - 52.0), vec2(w, 40.0));
+    frost(ui, r, 20.0);
+    ui.painter().rect_filled(r, 20.0, theme::glass(0.16));
+    ui.painter().rect_stroke(r, 20.0, egui::Stroke::new(1.0, theme::glass(0.2)), egui::StrokeKind::Inside);
+    widgets::icon_at(ui, pos2(r.left() + 22.0, r.center().y), icon::SEARCH, 15.0, theme::with_alpha(theme::text(), 0.7));
+    let inner = Rect::from_min_max(pos2(r.left() + 42.0, r.top() + 6.0), pos2(r.right() - 16.0, r.bottom() - 6.0));
+    let mut text = std::mem::take(&mut app.search_text);
+    let resp = ui.put(inner, egui::TextEdit::singleline(&mut text).hint_text("Search songs, albums, artists").frame(egui::Frame::NONE).font(theme::regular(14.0)).desired_width(inner.width()));
+    app.search_text = text;
+    if ctx.data_mut(|d| d.remove_temp::<bool>(id.with("focus"))).unwrap_or(false) {
+        resp.request_focus();
+    }
+    let q = app.search_text.trim().to_owned();
+    if resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !q.is_empty() {
+        open_search(app, &ctx, q);
+    }
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && resp.has_focus() {
+        ctx.data_mut(|d| d.insert_temp(id, false));
+    }
+}
+
+/// The switch for the song's music video, and turning it on by itself on this screen.
+fn video_switch(app: &mut App, ui: &mut Ui, c: Pos2) {
+    let ctx = ui.ctx().clone();
+    let (off_id, auto_id, was_id) = (egui::Id::new("ibaila-video-off"), egui::Id::new("ibaila-video-auto"), egui::Id::new("ibaila-video-was-auto"));
+    let on = app.video_picked();
+    let here = app.page == Page::Ibaila;
+    let was_auto = ctx.data(|d| d.get_temp::<bool>(was_id)).unwrap_or(false);
+    // Leaving the screen gives back what it turned on.
+    if !here {
+        if was_auto && on {
+            set_video(app, false);
+        }
+        ctx.data_mut(|d| d.insert_temp(was_id, false));
+        return;
+    }
+    let has = app.current().is_some_and(|t| t.has_video()) || app.song_video().is_some();
+    if !has {
+        return;
+    }
+    let off = ctx.data(|d| d.get_temp::<bool>(off_id)).unwrap_or(false);
+    let song = app.current().map(|t| t.id.clone());
+    let last = ctx.data(|d| d.get_temp::<Option<String>>(auto_id)).flatten();
+    // Once for each song, unless it was switched off here.
+    if !off && !on && song != last {
+        ctx.data_mut(|d| {
+            d.insert_temp(auto_id, song.clone());
+            d.insert_temp(was_id, true);
+        });
+        set_video(app, true);
+    }
+    let resp = round_button(ui, c, 20.0, "video", on, "Video", |ui, c, col| {
+        let r = Rect::from_center_size(c, vec2(18.0, 13.0));
+        ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(1.6, col), egui::StrokeKind::Inside);
+        widgets::play_triangle(ui, c + vec2(0.5, 0.0), 3.2, col);
+    });
+    if resp.clicked() {
+        ctx.data_mut(|d| d.insert_temp(off_id, on));
+        set_video(app, !on);
     }
 }
