@@ -538,6 +538,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
 
     let mut go_to: Option<Page> = None;
     let look = NavLook::of(app);
+    let settings_corner = app.look().app.settings_corner;
     let nav_h = if item.rail_labels { lerp(item.height..=item.rail_height.unwrap_or(item.height.max(62.0)), t) } else { lerp(item.height..=item.rail_height.unwrap_or(item.height), t) };
     let p = app.page.clone();
     let logged_in = app.logged_in;
@@ -584,7 +585,12 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         let icon_fg = theme::with_alpha(icon_fg, lerp(idle..=1.0, (h + s).min(1.0)));
         let slid = item.slide * h;
         let icon_y = if under.is_some() { rect.center().y - 9.0 } else { rect.center().y };
-        icon_at(ui, pos2(if under.is_some() { rect.center().x } else { x0 + icon_x + slid }, icon_y), glyph, 19.0, icon_fg);
+        let icon_pos = pos2(if under.is_some() { rect.center().x } else { x0 + icon_x + slid }, icon_y);
+        if matches!(page, Page::Ibaila) {
+            super::vector::lucide(ui, super::vector::IBAILA, icon_pos, 20.0, icon_fg);
+        } else {
+            icon_at(ui, icon_pos, glyph, 19.0, icon_fg);
+        }
         if let Some(g) = under {
             ui.painter().galley(pos2(rect.center().x, rect.center().y + 14.0) - g.size() / 2.0, g, icon_fg);
         }
@@ -786,7 +792,9 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
     });
     let mut restart = false;
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        nav(ui, icon::SETTINGS, crate::tr!("settings-title"), Page::Settings, app.settings_open, &mut go_to);
+        if !settings_corner {
+            nav(ui, icon::SETTINGS, crate::tr!("settings-title"), Page::Settings, app.settings_open, &mut go_to);
+        }
         if transferring {
             super::transfer::sidebar_card(app, ui, collapsed, a, icon_x);
         }
@@ -1596,14 +1604,35 @@ fn suggestion_text(ui: &Ui, pos: Pos2, text: &str, typed: &str, width: f32) {
 
 /// Where the floating bar is in its panel, `slot`: narrower than it in some themes.
 pub fn floating_rect(look: &crate::preset::Preset, slot: Rect) -> Rect {
-    match look.chrome.bar_max_px {
+    let r = match look.chrome.bar_max_px {
         Some(w) if slot.width() > w => Rect::from_center_size(slot.center(), vec2(w, slot.height())),
         _ => slot,
+    };
+    // Leaves the corner to Settings' gear.
+    if look.app.settings_corner { Rect::from_min_max(pos2(r.left().max(slot.left() + 66.0), r.top()), r.max) } else { r }
+}
+
+/// Settings as a gear in the window's bottom-left corner, level with the floating bar.
+fn settings_gear(app: &mut App, ui: &mut Ui, slot: Rect, bar: Rect) {
+    let c = pos2(slot.left() + 14.0 + 20.0, bar.center().y);
+    let r = Rect::from_center_size(c, vec2(40.0, 40.0));
+    let resp = ui.interact(r, ui.scope_id().with("settings-gear"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let resp = named(resp, crate::tr!("settings-title"));
+    if app.settings_open || resp.hovered() {
+        ui.painter().circle_filled(c, 20.0, theme::glass(if app.settings_open { 0.16 } else { 0.1 }));
+    }
+    icon_at(ui, c, icon::SETTINGS, 20.0, theme::text());
+    if resp.clicked() {
+        app.actions.push(Action::Go(Page::Settings));
     }
 }
 
 /// The floating bar, over the page. `slot`: its panel.
 pub fn floating_bar(app: &mut App, ui: &mut Ui, slot: Rect, now: f64) {
+    if app.look().app.settings_corner {
+        let bar = floating_rect(app.look(), slot);
+        settings_gear(app, ui, slot, bar);
+    }
     let look = app.look();
     let r = floating_rect(look, slot);
     let radius = look.chrome.bar_radius.min(r.height() / 2.0);

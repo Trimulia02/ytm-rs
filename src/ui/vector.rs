@@ -383,6 +383,10 @@ pub fn pencil(ui: &Ui, center: Pos2, size: f32, color: Color32) {
 /// told apart from the equalizer's upright sliders.
 pub const SLIDERS_HORIZONTAL: &str = "M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4";
 
+/// The iBaila screen's own mark: a framed screen with a note in it (the glow at the
+/// edges, the song in the middle).
+pub const IBAILA: &str = "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM10 16V9l5-1.5V14M10 16a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0zM15 14a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0z";
+
 /// Lucide's wifi-off (ISC): over a page that can't load while offline.
 pub const WIFI_OFF: &str = "M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.17-2.69M19 12.859a10 10 0 0 0-2.007-1.523M2 8.82a15 15 0 0 1 4.177-2.643M22 8.82a15 15 0 0 0-11.288-3.764M2 2l20 20";
 

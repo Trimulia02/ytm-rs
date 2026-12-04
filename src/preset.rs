@@ -1438,6 +1438,9 @@ pub struct AppStyle {
     /// A wash down from the top of the pages: `[colour alpha, px]`, in `page_wash_color`.
     pub page_wash: Option<[f32; 2]>,
     pub page_wash_color: String,
+    /// Settings is a gear in the window's bottom-left corner, beside a floating player
+    /// bar, rather than the last row of the sidebar.
+    pub settings_corner: bool,
     /// New pages rise this many px as they fade in.
     pub page_rise_px: f32,
     /// Album and playlist pages open under their art, at this opacity, fading out down the header.
@@ -1948,6 +1951,7 @@ impl Default for AppStyle {
             strap_alpha: 1.0,
             page_wash: None,
             page_wash_color: String::new(),
+            settings_corner: false,
             page_rise_px: 0.0,
             immersive_header: None,
             header_title_px: 40.0,
