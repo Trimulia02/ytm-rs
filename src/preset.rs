@@ -1861,6 +1861,8 @@ pub struct TopBarLook {
     /// The name's last word in this colour, and the name at the start of this row too.
     pub logo_color2: String,
     pub logo_in_bar: bool,
+    /// No logo or name beside the sidebar's menu button.
+    pub hide_logo: bool,
     /// A name in place of the sidebar's logo, in `logo_color`.
     pub logo_text: String,
     pub logo_color: String,

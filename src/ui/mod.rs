@@ -2389,8 +2389,9 @@ impl eframe::App for App {
         if np > 0.001 {
             theme::set_mode(&ctx, false);
             nowplaying::overlay(self, &ctx, now);
-        } else if self.cover_clip.is_some() || self.video.is_some() {
-            // Now playing's closed, and its own cleanup only runs while it's drawn.
+        } else if self.cover_clip.is_some() || (self.video.is_some() && !(self.page == Page::Ibaila && self.shown_video().is_some())) {
+            // Now playing's closed, and its own cleanup only runs while it's drawn. The iBaila
+            // screen keeps a video it's showing as its background.
             self.drop_cover_clip(now);
             self.video = None;
             self.video_frame = None;

@@ -16,10 +16,43 @@ pub fn page(app: &mut App, ui: &mut Ui, _now: f64) {
     let area = ui.available_rect_before_wrap();
     let area = Rect::from_min_size(area.min, vec2(area.width(), area.height().max(420.0)));
     ui.allocate_rect(area, Sense::hover());
+    video_background(app, ui, area);
     queue_list(app, ui, Rect::from_min_size(area.min + vec2(8.0, 0.0), vec2(LIST_W, area.height())));
     let mid = Rect::from_min_max(pos2(area.left() + LIST_W + 40.0, area.top()), pos2(area.right() - 24.0, area.bottom()));
     carousel(app, ui, mid);
+    video_button(app, ui, mid);
     panel(app, ui, mid);
+}
+
+/// The song's music video, when it's playing as one, filling the screen behind everything.
+fn video_background(app: &mut App, ui: &mut Ui, area: Rect) {
+    let Some(video) = app.shown_video().cloned() else { return };
+    let Some(tex) = super::nowplaying::video_frame(app, ui.ctx(), &video) else { return };
+    let [w, h] = tex.size();
+    let k = (area.width() / w.max(1) as f32).max(area.height() / h.max(1) as f32);
+    let painter = ui.painter().with_clip_rect(area);
+    let rect = Rect::from_center_size(area.center(), vec2(w as f32 * k, h as f32 * k));
+    painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    // Keeps the list and the cards readable over a bright picture.
+    painter.rect_filled(area, 0.0, theme::shade(0.38));
+}
+
+/// A switch for the song's music video, where it has one.
+fn video_button(app: &mut App, ui: &mut Ui, mid: Rect) {
+    let has = app.current().is_some_and(|t| t.has_video()) || app.song_video().is_some();
+    if !has {
+        return;
+    }
+    let on = app.video_picked();
+    let b = Rect::from_center_size(pos2(mid.right() - 56.0, mid.bottom() - 36.0), vec2(96.0, 34.0));
+    let p = ui.painter();
+    p.rect_filled(b, 17.0, if on { theme::with_alpha(app.accent_color(), 0.55) } else { theme::glass(0.14) });
+    p.rect_stroke(b, 17.0, egui::Stroke::new(1.0, theme::glass(0.2)), egui::StrokeKind::Inside);
+    p.text(b.center(), Align2::CENTER_CENTER, if on { "Video on" } else { "Video" }, theme::semibold(13.0), theme::text());
+    if ui.interact(b, ui.scope_id().with("ibaila-video"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        let on_song = app.current().is_some_and(|t| !t.has_video());
+        app.actions.push(if on_song { Action::SongVideo(!on) } else { Action::ToggleVideo });
+    }
 }
 
 /// What the glass panel over the carousel shows.

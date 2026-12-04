@@ -187,7 +187,7 @@
       14,
       22
     ],
-    "bar_max_px": 740.0,
+    "bar_max_px": 1200.0,
     "bar_pad": [
       22,
       0
@@ -268,7 +268,8 @@
       "band": [
         0,
         90
-      ]
+      ],
+      "hide_logo": true
     },
     "toast_look": {
       "alpha": 0,
