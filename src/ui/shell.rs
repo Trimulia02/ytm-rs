@@ -167,6 +167,9 @@ pub fn bar_fill(look: &crate::preset::Preset, alpha: f32) -> Color32 {
 pub fn background(app: &mut App, ui: &mut Ui, screen: Rect, now: f64) {
     use crate::preset::BgMode;
     background_clock(app, now);
+    if super::ibaila::video_background(app, ui, screen) {
+        return;
+    }
     let look = app.look();
     let b = &look.background;
     let painter = ui.painter().clone();
@@ -1608,7 +1611,9 @@ pub fn floating_bar(app: &mut App, ui: &mut Ui, slot: Rect, now: f64) {
     ui.interact(r, ui.scope_id().with("bar-back"), Sense::click());
     let [sy, sb, sa] = look.chrome.bar_shadow.unwrap_or([0.0, 24.0, 0.45]);
     widgets::soft_shadow(ui, r.translate(vec2(0.0, sy)), radius, sb, sa);
-    let bar_alpha = look.app.bar_alpha.clamp(0.0, 1.0);
+    // Over the iBaila screen's video the bar is nearly clear.
+    let clear = app.page == Page::Ibaila && app.shown_video().is_some();
+    let bar_alpha = if clear { 0.0 } else { look.app.bar_alpha.clamp(0.0, 1.0) };
     let glass = look.app.glass.bar.filter(|_| crate::shader::glass_ready() && !theme::light());
     if let Some(g) = glass {
         crate::shader::frost(ui.painter(), r, crate::shader::Frost { look: g, radius, opacity: 1.0, fade: 0.0 });

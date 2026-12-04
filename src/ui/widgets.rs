@@ -806,6 +806,18 @@ pub fn paint_cover_corners(ui: &Ui, rect: Rect, thumbs: &[Thumb], corners: Corne
     }
 }
 
+/// The cover's texture and the square of it to show, once it's loaded, for drawing it
+/// on a mesh of the caller's own (a tilted card). The grey placeholder is for the caller.
+pub fn cover_texture(ui: &Ui, thumbs: &[Thumb], px: u32) -> Option<(egui::TextureId, Rect)> {
+    let px = fetch_px(px);
+    let t = pick_thumb(thumbs, px.min(544))?;
+    let url = steady_url(ui.ctx(), &t.url, px);
+    match egui::Image::new(url).load_for_size(ui.ctx(), Vec2::splat(px as f32)) {
+        Ok(egui::load::TexturePoll::Ready { texture }) => Some((texture.id, t.square_uv())),
+        _ => None,
+    }
+}
+
 /// Paint the cover cropped to fill `rect` (any aspect), tinted, for full-bleed backdrops.
 pub fn paint_cover_fill(ui: &Ui, rect: Rect, thumbs: &[Thumb], tint: Color32) {
     let ppp = ui.ctx().pixels_per_point();

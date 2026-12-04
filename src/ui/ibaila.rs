@@ -4,7 +4,7 @@
 
 use egui::{Align2, Color32, Rect, RichText, Sense, Ui, pos2, vec2};
 
-use super::{Action, App, widgets};
+use super::{Action, App, Page, widgets};
 use crate::model::{Card, ShelfKind, Target, Thumb, Track};
 use crate::theme;
 
@@ -16,7 +16,6 @@ pub fn page(app: &mut App, ui: &mut Ui, _now: f64) {
     let area = ui.available_rect_before_wrap();
     let area = Rect::from_min_size(area.min, vec2(area.width(), area.height().max(420.0)));
     ui.allocate_rect(area, Sense::hover());
-    video_background(app, ui, area);
     queue_list(app, ui, Rect::from_min_size(area.min + vec2(8.0, 0.0), vec2(LIST_W, area.height())));
     let mid = Rect::from_min_max(pos2(area.left() + LIST_W + 40.0, area.top()), pos2(area.right() - 24.0, area.bottom()));
     carousel(app, ui, mid);
@@ -24,10 +23,14 @@ pub fn page(app: &mut App, ui: &mut Ui, _now: f64) {
     panel(app, ui, mid);
 }
 
-/// The song's music video, when it's playing as one, filling the screen behind everything.
-fn video_background(app: &mut App, ui: &mut Ui, area: Rect) {
-    let Some(video) = app.shown_video().cloned() else { return };
-    let Some(tex) = super::nowplaying::video_frame(app, ui.ctx(), &video) else { return };
+/// The song's music video, when it's playing as one, filling the whole window behind
+/// everything: the sidebar, top bar and player bar are clear over it. Whether it was drawn.
+pub fn video_background(app: &mut App, ui: &mut Ui, area: Rect) -> bool {
+    if app.page != Page::Ibaila {
+        return false;
+    }
+    let Some(video) = app.shown_video().cloned() else { return false };
+    let Some(tex) = super::nowplaying::video_frame(app, ui.ctx(), &video) else { return false };
     let [w, h] = tex.size();
     let k = (area.width() / w.max(1) as f32).max(area.height() / h.max(1) as f32);
     let painter = ui.painter().with_clip_rect(area);
@@ -35,6 +38,7 @@ fn video_background(app: &mut App, ui: &mut Ui, area: Rect) {
     painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     // Keeps the list and the cards readable over a bright picture.
     painter.rect_filled(area, 0.0, theme::shade(0.38));
+    true
 }
 
 /// A switch for the song's music video, where it has one.
@@ -60,6 +64,7 @@ fn video_button(app: &mut App, ui: &mut Ui, mid: Rect) {
 enum Panel {
     Search(String),
     Album(String),
+    Artist(String),
 }
 
 fn panel_id() -> egui::Id {
@@ -79,6 +84,13 @@ fn open_album(app: &mut App, ctx: &egui::Context, id: String, album: bool) {
         app.start_load(start);
     }
     ctx.data_mut(|d| d.insert_temp(panel_id(), Panel::Album(id)));
+}
+
+fn open_artist(app: &mut App, ctx: &egui::Context, id: String) {
+    if app.artist.as_ref().is_none_or(|a| a.id != id) {
+        app.backend.request(crate::backend::Req::Artist(id.clone()));
+    }
+    ctx.data_mut(|d| d.insert_temp(panel_id(), Panel::Artist(id)));
 }
 
 fn close_panel(ctx: &egui::Context) {
@@ -132,6 +144,7 @@ fn panel(app: &mut App, ui: &mut Ui, mid: Rect) {
     match &shown {
         Panel::Search(q) => search_panel(app, &mut inner, q, &mut pick),
         Panel::Album(id) => album_panel(app, &mut inner, id),
+        Panel::Artist(id) => artist_panel(app, &mut inner, id),
     }
     let x = Rect::from_center_size(pos2(r.right() - 26.0, r.top() + 26.0), vec2(28.0, 28.0));
     painter.circle_filled(x.center(), 14.0, theme::glass(0.14));
@@ -142,10 +155,7 @@ fn panel(app: &mut App, ui: &mut Ui, mid: Rect) {
     match pick {
         Some(Pick::Song(t)) => app.actions.push(Action::Open(Target::Song(t))),
         Some(Pick::Album(id, album)) => open_album(app, &ctx, id, album),
-        Some(Pick::Artist(id)) => {
-            close_panel(&ctx);
-            app.actions.push(Action::Open(Target::Artist(id)));
-        }
+        Some(Pick::Artist(id)) => open_artist(app, &ctx, id),
         None => {}
     }
 }
@@ -213,6 +223,21 @@ fn album_panel(app: &mut App, ui: &mut Ui, id: &str) {
         return;
     };
     let (thumbs, title, sub, about, tracks) = (o.c.thumbs.clone(), o.c.title.clone(), o.c.subtitle.clone(), o.c.description.clone(), o.c.tracks.clone());
+    detail_panel(app, ui, &thumbs, &title, &sub, about, tracks, "Songs");
+}
+
+fn artist_panel(app: &mut App, ui: &mut Ui, id: &str) {
+    let Some(a) = app.artist.as_ref().filter(|a| a.id == id) else {
+        ui.label(RichText::new("Loading\u{2026}").font(theme::regular(14.0)).color(theme::with_alpha(theme::text(), 0.6)));
+        return;
+    };
+    let (thumbs, name, about, tracks) = (a.banner.clone(), a.name.clone(), a.description.clone(), a.top.clone());
+    detail_panel(app, ui, &thumbs, &name, "Artist", about, tracks, "Top Songs");
+}
+
+/// An album's or an artist's page in the panel: picture, name, Play and Shuffle, and songs.
+#[allow(clippy::too_many_arguments)]
+fn detail_panel(app: &mut App, ui: &mut Ui, thumbs: &[Thumb], title: &str, sub: &str, about: Option<String>, tracks: Vec<Track>, heading: &str) {
     let area = ui.max_rect();
     let left = Rect::from_min_size(area.min, vec2(230.0, area.height()));
     let list = Rect::from_min_max(pos2(left.right() + 28.0, area.top() + 26.0), area.max);
@@ -236,7 +261,7 @@ fn album_panel(app: &mut App, ui: &mut Ui, id: &str) {
             act = Some(if n == 0 { Action::Play(tracks.clone(), 0) } else { Action::Shuffle(tracks.clone()) });
         }
     }
-    p.text(pos2(list.left(), area.top() + 8.0), Align2::LEFT_CENTER, "Songs", theme::semibold(16.0), theme::text());
+    p.text(pos2(list.left(), area.top() + 8.0), Align2::LEFT_CENTER, heading, theme::semibold(16.0), theme::text());
     let mut list_ui = ui.new_child(egui::UiBuilder::new().max_rect(list).layout(egui::Layout::top_down(egui::Align::Min)));
     egui::ScrollArea::vertical().auto_shrink(false).show(&mut list_ui, |ui| {
         for (i, t) in tracks.iter().enumerate() {
@@ -312,18 +337,26 @@ fn carousel(app: &mut App, ui: &mut Ui, mid: Rect) {
         let a = d.abs();
         let w = 200.0 * (1.0 - 0.2 * a).max(0.5);
         let off = if a <= 1.0 { 190.0 * a } else { 190.0 + 105.0 * (a - 1.0) } * d.signum();
-        let rect = Rect::from_center_size(pos2(center.x + off, center.y), vec2(w, w + 56.0 * (w / 200.0)));
+        let h = w + 56.0 * (w / 200.0);
         let c = &cards[i];
-        painter.rect_filled(rect, 18.0, theme::glass(0.12));
-        painter.rect_stroke(rect, 18.0, egui::Stroke::new(1.0, theme::glass(0.18)), egui::StrokeKind::Inside);
-        let art = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(w - 16.0, w - 16.0));
-        widgets::paint_cover(ui, art, &c.thumbs, 12.0, 0.0);
+        // Turned toward the middle: the side facing it nearer, so taller.
+        let theta = 0.75 * d.clamp(-1.0, 1.0);
+        let face = Face { center: pos2(center.x + off, center.y), w, h, theta };
+        let rect = face.bounds();
+        face.fill(&painter, 0.0, 1.0, 0.0, h, None, theme::glass(0.12));
+        let (art_u, art_v) = (8.0 / w, (8.0, 8.0 + w - 16.0));
+        match widgets::cover_texture(ui, &c.thumbs, (w * 2.0) as u32) {
+            Some((tex, uv)) => face.fill(&painter, art_u, 1.0 - art_u, art_v.0, art_v.1, Some((tex, uv)), Color32::WHITE),
+            None => face.fill(&painter, art_u, 1.0 - art_u, art_v.0, art_v.1, None, theme::glass(0.1)),
+        }
+        face.outline(&painter, theme::glass(0.2));
         let k = w / 200.0;
         let clip = painter.with_clip_rect(rect.shrink2(vec2(8.0, 0.0)));
-        clip.text(pos2(rect.center().x, art.bottom() + 16.0 * k), Align2::CENTER_CENTER, &c.title, theme::semibold(14.0 * k), theme::text());
-        clip.text(pos2(rect.center().x, art.bottom() + 36.0 * k), Align2::CENTER_CENTER, &c.subtitle, theme::regular(12.0 * k), theme::with_alpha(theme::text(), 0.6));
+        let mid_x = face.project(0.5, art_v.1 + 16.0 * k).x;
+        clip.text(pos2(mid_x, face.project(0.5, art_v.1 + 16.0 * k).y), Align2::CENTER_CENTER, &c.title, theme::semibold(14.0 * k), theme::text());
+        clip.text(pos2(mid_x, face.project(0.5, art_v.1 + 36.0 * k).y), Align2::CENTER_CENTER, &c.subtitle, theme::regular(12.0 * k), theme::with_alpha(theme::text(), 0.6));
         // Dimmer with distance.
-        painter.rect_filled(rect, 18.0, theme::shade((0.16 * a).min(0.5)));
+        face.fill(&painter, 0.0, 1.0, 0.0, h, None, theme::shade((0.16 * a).min(0.5)));
         let resp = ui.interact(rect, id.with(("card", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.clicked() {
             clicked = Some(i);
@@ -389,5 +422,68 @@ fn queue_list(app: &mut App, ui: &mut Ui, r: Rect) {
     }
     if let Some(a) = jump {
         app.actions.push(a);
+    }
+}
+
+/// A card seen as if turned about its vertical axis by `theta`, drawn in perspective.
+struct Face {
+    center: egui::Pos2,
+    w: f32,
+    h: f32,
+    theta: f32,
+}
+
+impl Face {
+    /// Distance of the eye: the smaller, the stronger the foreshortening.
+    const EYE: f32 = 900.0;
+    const STRIPS: usize = 16;
+
+    /// Where `u` (0..1 across) and `v` (px down from the top) land on screen.
+    fn project(&self, u: f32, v: f32) -> egui::Pos2 {
+        let x = (u - 0.5) * self.w;
+        let (sin, cos) = self.theta.sin_cos();
+        let s = Self::EYE / (Self::EYE + x * sin);
+        pos2(self.center.x + x * cos * s, self.center.y + (v - self.h / 2.0) * s)
+    }
+
+    fn bounds(&self) -> Rect {
+        let mut r = Rect::from_two_pos(self.project(0.0, 0.0), self.project(1.0, self.h));
+        for &(u, v) in &[(0.0, self.h), (1.0, 0.0)] {
+            r = r.union(Rect::from_two_pos(self.project(u, v), self.project(u, v)));
+        }
+        r
+    }
+
+    /// A band of the card from `u0` to `u1` and `v0` to `v1` px, a flat colour or a picture
+    /// (`uv`: the part of the texture the whole band shows).
+    fn fill(&self, painter: &egui::Painter, u0: f32, u1: f32, v0: f32, v1: f32, tex: Option<(egui::TextureId, Rect)>, tint: Color32) {
+        let mut m = match tex {
+            Some((id, _)) => egui::Mesh::with_texture(id),
+            None => egui::Mesh::default(),
+        };
+        let white = egui::epaint::WHITE_UV;
+        for n in 0..=Self::STRIPS {
+            let t = n as f32 / Self::STRIPS as f32;
+            let u = u0 + (u1 - u0) * t;
+            let (top, bottom) = (self.project(u, v0), self.project(u, v1));
+            let (uv_t, uv_b) = match tex {
+                Some((_, r)) => (pos2(r.left() + r.width() * t, r.top()), pos2(r.left() + r.width() * t, r.bottom())),
+                None => (white, white),
+            };
+            m.vertices.push(egui::epaint::Vertex { pos: top, uv: uv_t, color: tint });
+            m.vertices.push(egui::epaint::Vertex { pos: bottom, uv: uv_b, color: tint });
+            if n > 0 {
+                let k = n as u32 * 2;
+                m.add_triangle(k - 2, k - 1, k);
+                m.add_triangle(k - 1, k + 1, k);
+            }
+        }
+        painter.add(egui::Shape::mesh(m));
+    }
+
+    fn outline(&self, painter: &egui::Painter, color: Color32) {
+        let mut ring: Vec<egui::Pos2> = (0..=Self::STRIPS).map(|n| self.project(n as f32 / Self::STRIPS as f32, 0.0)).collect();
+        ring.extend((0..=Self::STRIPS).rev().map(|n| self.project(n as f32 / Self::STRIPS as f32, self.h)));
+        painter.add(egui::Shape::closed_line(ring, egui::Stroke::new(1.0, color)));
     }
 }
