@@ -16,11 +16,36 @@ pub fn page(app: &mut App, ui: &mut Ui, _now: f64) {
     let area = ui.available_rect_before_wrap();
     let area = Rect::from_min_size(area.min, vec2(area.width(), area.height().max(420.0)));
     ui.allocate_rect(area, Sense::hover());
-    queue_list(app, ui, Rect::from_min_size(area.min + vec2(8.0, 0.0), vec2(LIST_W, area.height())));
-    let mid = Rect::from_min_max(pos2(area.left() + LIST_W + 40.0, area.top()), pos2(area.right() - 24.0, area.bottom()));
-    carousel(app, ui, mid);
-    lyric_overlay(app, ui, mid);
+    // The list sits left of the middle, level with it.
+    let list_h = 52.0 + SHOWN as f32 * (ROW_H + 4.0);
+    let list_x = area.left() + (area.width() * 0.16).max(8.0);
+    let list_y = area.top() + ((area.height() - list_h) / 2.0).max(8.0);
+    queue_list(app, ui, Rect::from_min_size(pos2(list_x, list_y), vec2(LIST_W, list_h)));
+    let mid = Rect::from_min_max(pos2(list_x + LIST_W + 40.0, area.top()), pos2(area.right() - 24.0, area.bottom()));
+    // While the lyrics are up they take the middle: the carousel steps aside.
+    if lyrics_up(app, ui.ctx()) {
+        lyric_overlay(app, ui, mid);
+    } else {
+        carousel(app, ui, mid);
+    }
     panel(app, ui, mid);
+}
+
+fn lyrics_id() -> egui::Id {
+    egui::Id::new("ibaila-lyrics-on")
+}
+
+/// Whether the lyrics are showing over the video (and the carousel is hidden): switched on
+/// here, a video playing, and lyrics with times for the song.
+fn lyrics_up(app: &App, ctx: &egui::Context) -> bool {
+    let on = ctx.data(|d| d.get_temp::<bool>(lyrics_id())).unwrap_or(true);
+    if !on {
+        return false;
+    }
+    let Some(video) = app.shown_video().map(|t| t.id.as_str()) else { return false };
+    let Some((id, set)) = app.lyrics.as_ref() else { return false };
+    (id == video || app.current().is_some_and(|t| t.id == *id))
+        && app.lyric_prefs.choose(id, set).and_then(|p| set.get(p)).is_some_and(|l| l.sync != crate::lyrics::Sync::None)
 }
 
 /// The song's music video, when it's playing as one, filling the whole window behind
@@ -73,7 +98,7 @@ fn lyric_overlay(app: &mut App, ui: &mut Ui, area: Rect) {
     }
     let painter = ui.painter();
     let galley = painter.layout_job(job);
-    let origin = pos2(area.center().x - galley.size().x / 2.0, area.top() + area.height() * 0.2);
+    let origin = pos2(area.center().x - galley.size().x / 2.0, area.center().y - galley.size().y / 2.0);
     // A soft shadow keeps it readable over a bright picture.
     painter.galley(origin + vec2(0.0, 2.0), galley.clone(), Color32::from_black_alpha(110));
     painter.galley(origin, galley, bright);
@@ -729,6 +754,13 @@ fn floating_controls(app: &mut App, ui: &mut Ui, bar: Rect, _now: f64) {
     }
 
     video_switch(app, ui, pos2(bar.right() - 108.0, by));
+    // Lyrics over the video, and the carousel out of their way, on or off.
+    if app.shown_video().is_some() {
+        let on = ctx.data(|d| d.get_temp::<bool>(lyrics_id())).unwrap_or(true);
+        if round_button(ui, pos2(bar.right() - 152.0, by), 20.0, "lyrics-over", on, "Lyrics", |ui, c, col| widgets::icon_at(ui, c, icon::MIC_VOCAL, 17.0, col)).clicked() {
+            ctx.data_mut(|d| d.insert_temp(lyrics_id(), !on));
+        }
+    }
     if open {
         search_field(app, ui, bar);
     }
