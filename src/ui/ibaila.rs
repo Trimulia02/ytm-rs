@@ -54,6 +54,10 @@ fn lyrics_up(app: &App, ctx: &egui::Context) -> bool {
         return false;
     }
     let Some(video) = app.shown_video().map(|t| t.id.as_str()) else { return false };
+    // A live set or another upload isn't the song the lyrics were timed to: none for those.
+    if app.current().is_none_or(|t| t.video && !t.music_video) {
+        return false;
+    }
     let Some((id, set)) = app.lyrics.as_ref() else { return false };
     (id == video || app.current().is_some_and(|t| t.id == *id))
         && app.lyric_prefs.choose(id, set).and_then(|p| set.get(p)).is_some_and(|l| l.sync != crate::lyrics::Sync::None)
