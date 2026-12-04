@@ -158,8 +158,11 @@
     "video_radius": 12,
     "title_max_px": 500,
     "switch": {
-      "back": 0.1,
-      "radius": 16
+      "back": 0.12,
+      "selected": 0.2,
+      "radius": 17,
+      "stroke": 0.1,
+      "plain": true
     },
     "no_lyrics_text": "No lyrics found",
     "no_lyrics": {

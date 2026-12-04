@@ -744,6 +744,10 @@ pub fn minimal_bar(app: &mut App, ui: &mut Ui, slot: Rect, now: f64) {
 /// Everything that floats over the screen: back, forward and refresh at the top left;
 /// search, the video switch and the account over the player's right end.
 fn floating_controls(app: &mut App, ui: &mut Ui, bar: Rect, _now: f64) {
+    // Now playing (the full lyrics, the video) has its own buttons up there: nothing floats over it.
+    if app.np_open {
+        return;
+    }
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     let x = screen.left() + if sidebar_hidden(app) { 0.0 } else { super::shell::rail_w(app) } + 26.0;
