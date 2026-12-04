@@ -19,6 +19,7 @@ pub fn page(app: &mut App, ui: &mut Ui, _now: f64) {
     queue_list(app, ui, Rect::from_min_size(area.min + vec2(8.0, 0.0), vec2(LIST_W, area.height())));
     let mid = Rect::from_min_max(pos2(area.left() + LIST_W + 40.0, area.top()), pos2(area.right() - 24.0, area.bottom()));
     carousel(app, ui, mid);
+    lyric_overlay(app, ui, mid);
     panel(app, ui, mid);
 }
 
@@ -38,6 +39,45 @@ pub fn video_background(app: &mut App, ui: &mut Ui, area: Rect) -> bool {
     // Keeps the list and the cards readable over a bright picture.
     painter.rect_filled(area, 0.0, theme::shade(0.38));
     true
+}
+
+/// The line being sung, big, over the video: the words already sung bright, the rest dim.
+fn lyric_overlay(app: &mut App, ui: &mut Ui, area: Rect) {
+    let Some(video) = app.shown_video().map(|t| t.id.clone()) else { return };
+    let Some((id, set)) = app.lyrics.as_ref() else { return };
+    // Only this song's, not the last one's while the new ones come.
+    if *id != video && app.current().is_none_or(|t| t.id != *id) {
+        return;
+    }
+    let Some(lyrics) = app.lyric_prefs.choose(id, set).and_then(|p| set.get(p)) else { return };
+    if lyrics.sync == crate::lyrics::Sync::None {
+        return;
+    }
+    let pos = app.audio.status.position_smooth().as_millis() as i32;
+    let Some(line) = lyrics.lines.iter().rposition(|l| l.start <= pos).map(|i| &lyrics.lines[i]) else { return };
+    if line.instrumental || line.text.trim().is_empty() || pos > line.start + line.dur.max(2500) + 1500 {
+        return;
+    }
+    let (bright, dim) = (Color32::WHITE, Color32::from_white_alpha(110));
+    let font = theme::bold(40.0);
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = (area.width() * 0.62).max(240.0);
+    job.halign = egui::Align::Center;
+    if line.parts.is_empty() {
+        job.append(&line.text, 0.0, egui::TextFormat::simple(font.clone(), bright));
+    } else {
+        for part in line.parts.iter().filter(|p| !p.bg) {
+            let c = if pos >= part.start { bright } else { dim };
+            job.append(&part.text, 0.0, egui::TextFormat::simple(font.clone(), c));
+        }
+    }
+    let painter = ui.painter();
+    let galley = painter.layout_job(job);
+    let origin = pos2(area.center().x - galley.size().x / 2.0, area.top() + area.height() * 0.2);
+    // A soft shadow keeps it readable over a bright picture.
+    painter.galley(origin + vec2(0.0, 2.0), galley.clone(), Color32::from_black_alpha(110));
+    painter.galley(origin, galley, bright);
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
 }
 
 /// What the glass panel over the carousel shows.
@@ -116,7 +156,8 @@ fn panel(app: &mut App, ui: &mut Ui, mid: Rect) {
     }
     let r = Rect::from_center_size(mid.center() - vec2(0.0, 8.0), vec2(mid.width().min(820.0), (mid.height() - 32.0).clamp(260.0, 470.0)));
     let painter = ui.painter().clone();
-    painter.rect_filled(r, 26.0, theme::with_alpha(theme::menu_fill_solid(), 0.94));
+    frost(ui, r, 26.0);
+    painter.rect_filled(r, 26.0, theme::with_alpha(theme::menu_fill_solid(), if crate::shader::glass_ready() { 0.55 } else { 0.94 }));
     painter.rect_stroke(r, 26.0, egui::Stroke::new(1.0, theme::glass(0.16)), egui::StrokeKind::Inside);
     // Swallows clicks on the panel's empty parts, so they don't reach the carousel under it.
     ui.interact(r, panel_id().with("body"), Sense::click_and_drag());
@@ -332,10 +373,8 @@ fn carousel(app: &mut App, ui: &mut Ui, mid: Rect) {
             None => face.rounded(&painter, art, 15.0 * k, None, theme::glass(0.1)),
         }
         face.outline(&painter, body, 22.0 * k, theme::glass(0.22));
-        let at = |v: f32| face.project_px(w / 2.0, v);
-        let clip = painter.with_clip_rect(rect.shrink2(vec2(8.0, 0.0)));
-        clip.text(at(art.bottom() + 17.0 * k), Align2::CENTER_CENTER, &c.title, theme::semibold(14.0 * k * face.scale(0.5)), theme::text());
-        clip.text(at(art.bottom() + 37.0 * k), Align2::CENTER_CENTER, &c.subtitle, theme::regular(12.0 * k * face.scale(0.5)), theme::with_alpha(theme::text(), 0.6));
+        face.text(&painter, w / 2.0, art.bottom() + 17.0 * k, w - 20.0 * k, &c.title, 14.0 * k, true, true, theme::text());
+        face.text(&painter, w / 2.0, art.bottom() + 37.0 * k, w - 20.0 * k, &c.subtitle, 12.0 * k, false, true, theme::with_alpha(theme::text(), 0.6));
         // Dimmer with distance.
         face.rounded(&painter, body, 22.0 * k, None, theme::shade((0.16 * a).min(0.5)));
         let resp = ui.interact(rect, id.with(("card", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -374,7 +413,7 @@ fn queue_list(app: &mut App, ui: &mut Ui, r: Rect) {
     let shown = (from..app.queue.entries.len()).take(SHOWN).collect::<Vec<_>>();
     let h = 52.0 + SHOWN as f32 * (ROW_H + 4.0);
     let face = Face { center: pos2(r.left() + LIST_W / 2.0, r.top() + h / 2.0), w: LIST_W, h, theta: 0.42 };
-    face.text(&painter, 0.0, 18.0, LIST_W, "Continue Playing", 18.0, true, theme::text());
+    face.text(&painter, 0.0, 18.0, LIST_W, "Continue Playing", 18.0, true, false, theme::text());
     let mut jump = None;
     for (n, &i) in shown.iter().enumerate() {
         let t = &app.queue.entries[i].track;
@@ -399,8 +438,8 @@ fn queue_list(app: &mut App, ui: &mut Ui, r: Rect) {
         }
         let x = art.right() + 12.0;
         let who = t.artists.first().map_or("", |a| a.name.as_str());
-        face.text(&painter, x, row.center().y - 9.0, row.right() - x - 8.0, &t.title, 14.0, true, theme::with_alpha(theme::text(), fade));
-        face.text(&painter, x, row.center().y + 11.0, row.right() - x - 8.0, who, 12.0, false, theme::with_alpha(theme::text(), 0.6 * fade));
+        face.text(&painter, x, row.center().y - 9.0, row.right() - x - 8.0, &t.title, 14.0, true, false, theme::with_alpha(theme::text(), fade));
+        face.text(&painter, x, row.center().y + 11.0, row.right() - x - 8.0, who, 12.0, false, false, theme::with_alpha(theme::text(), 0.6 * fade));
         if resp.clicked() {
             jump = Some(if current { Action::TogglePlay } else { Action::QueueJump(i) });
         }
@@ -489,7 +528,7 @@ impl Face {
     }
 
     /// `text` with its left end at `x`, `y` px of the card, following the card's slant.
-    fn text(&self, painter: &egui::Painter, x: f32, y: f32, width: f32, text: &str, size: f32, bold: bool, color: Color32) {
+    fn text(&self, painter: &egui::Painter, x: f32, y: f32, width: f32, text: &str, size: f32, bold: bool, center: bool, color: Color32) {
         let s = self.scale(x / self.w);
         let font = if bold { theme::semibold(size * s) } else { theme::regular(size * s) };
         let job = egui::text::LayoutJob {
@@ -501,7 +540,8 @@ impl Face {
         let angle = (p1.y - p0.y).atan2(p1.x - p0.x);
         // Its middle on the line, turned about its start.
         let drop = galley.size().y / 2.0;
-        let pos = p0 + vec2(-angle.sin() * -drop, angle.cos() * -drop);
+        let back = if center { galley.size().x / 2.0 } else { 0.0 };
+        let pos = p0 + vec2(angle.sin() * drop - angle.cos() * back, -angle.cos() * drop - angle.sin() * back);
         painter.add(egui::epaint::TextShape::new(pos, galley, color).with_angle(angle));
     }
 }
@@ -512,6 +552,17 @@ const BAR_W: f32 = 780.0;
 
 fn frost(ui: &Ui, r: Rect, radius: f32) {
     crate::shader::frost(ui.painter(), r, crate::shader::Frost { look: [22.0, 1.25, 1.0], radius, opacity: 1.0, fade: 0.0 });
+}
+
+/// Whether the sidebar is out of the way here, coming in only on hover.
+pub fn sidebar_hidden(app: &App) -> bool {
+    app.page == Page::Ibaila && app.look().app.sidebar_autohide
+}
+
+/// Whether the pointer asks for the hidden sidebar: at the left edge, or over it once out.
+pub fn side_wanted(ctx: &egui::Context) -> bool {
+    let shown = ctx.data(|d| d.get_temp::<Rect>(egui::Id::new("ibaila-side-rect")));
+    ctx.pointer_hover_pos().is_some_and(|p| p.x <= 12.0 || shown.is_some_and(|r| r.expand(10.0).contains(p)))
 }
 
 /// A round glass button of `radius` at `c`; `draw` paints what's on it.
@@ -647,7 +698,7 @@ pub fn minimal_bar(app: &mut App, ui: &mut Ui, slot: Rect, now: f64) {
 fn floating_controls(app: &mut App, ui: &mut Ui, bar: Rect, _now: f64) {
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
-    let x = screen.left() + super::shell::rail_w(app) + 26.0;
+    let x = screen.left() + if sidebar_hidden(app) { 0.0 } else { super::shell::rail_w(app) } + 26.0;
     let y = screen.top() + 30.0;
     if round_button(ui, pos2(x, y), 17.0, "nav-back", false, crate::tr!("nav-back"), |ui, c, col| widgets::icon_at(ui, c, icon::CHEVRON_LEFT, 17.0, col)).clicked() {
         app.nav_back(&ctx);

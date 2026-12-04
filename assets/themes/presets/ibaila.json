@@ -354,6 +354,7 @@
     "card_stroke": 0.0,
     "nav": "pill",
     "settings_corner": true,
-    "hide_header": true
+    "hide_header": true,
+    "sidebar_autohide": true
   }
 }

@@ -1437,6 +1437,7 @@ impl App {
             Ok("settings") => app.go(Page::Settings),
             Ok("transfer") => app.go(Page::Transfer),
             Ok("jam") => app.go(Page::Jam),
+            Ok("ibaila") => app.go(Page::Ibaila),
             Ok(p) if p.starts_with("album:") => app.go(Page::Album(p[6..].to_owned())),
             Ok(p) if p.starts_with("mood:") => app.go(Page::Mood(p[5..].to_owned())),
             Ok(p) if p.starts_with("artist:") => app.go(Page::Artist(p[7..].to_owned())),
@@ -2277,7 +2278,27 @@ impl eframe::App for App {
             // As wide as it's drawn: the rail's width once collapsed.
             let full_side = shell::sidebar_w(self, &ctx);
             let side_w = full_side - (full_side - shell::rail_w(self)) * shell::sidebar_collapse(self, &ctx);
-            let side = egui::Panel::left("nav").resizable(false)
+            let hidden_side = ibaila::sidebar_hidden(self);
+            if hidden_side {
+                // Out of the way: it slides over the page while the pointer asks for it.
+                let t = theme::anim_bool(&ctx, "ibaila-side", ibaila::side_wanted(&ctx), 0.2);
+                if t > 0.01 {
+                    let rect = egui::Rect::from_min_size(egui::pos2(screen.left() - side_w * (1.0 - t), screen.top()), egui::vec2(side_w, screen.height() - self.bar_height()));
+                    ctx.data_mut(|d| d.insert_temp(egui::Id::new("ibaila-side-rect"), rect));
+                    egui::Area::new(egui::Id::new("ibaila-side")).order(egui::Order::Foreground).fixed_pos(rect.min).show(&ctx, |ui| {
+                        ui.allocate_rect(rect, egui::Sense::click_and_drag());
+                        crate::shader::frost(ui.painter(), rect, crate::shader::Frost { look: [22.0, 1.25, 1.0], radius: 0.0, opacity: t, fade: 0.0 });
+                        ui.painter().rect_filled(rect, 0.0, theme::with_alpha(Color32::BLACK, 0.35 * t));
+                        let top = (titlebar::top_margin(16, 32.0) + below) as f32;
+                        let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(rect.min + egui::vec2(14.0, top), rect.max - egui::vec2(14.0, 16.0))));
+                        inner.set_clip_rect(rect);
+                        shell::sidebar(self, &mut inner);
+                    });
+                } else {
+                    ctx.data_mut(|d| d.remove::<egui::Rect>(egui::Id::new("ibaila-side-rect")));
+                }
+            }
+            let side = (!hidden_side).then(|| egui::Panel::left("nav").resizable(false)
                 .exact_size(side_w)
                 .frame(side_frame)
                 .show_separator_line(false)
@@ -2291,9 +2312,11 @@ impl eframe::App for App {
                         shell::vgradient(ui.painter(), band, Color32::TRANSPARENT, shell::base_color(self));
                     }
                     shell::sidebar(self, ui)
-                });
+                }));
             // Once it's all the way open, and Now Playing isn't over it: its edge drags.
-            if shell::sidebar_collapse(self, &ctx) < 0.01 && !shell::is_rail(self) && (np == 0.0 || shell::sidebar_resizing(&ctx)) {
+            if let Some(side) = &side
+                && shell::sidebar_collapse(self, &ctx) < 0.01 && !shell::is_rail(self) && (np == 0.0 || shell::sidebar_resizing(&ctx))
+            {
                 shell::sidebar_resize_handle(self, &ctx, side.response.rect - side_frame.outer_margin);
             } else {
                 shell::sidebar_resize_settle(self, &ctx);

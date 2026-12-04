@@ -1446,6 +1446,9 @@ pub struct AppStyle {
     pub settings_corner: bool,
     /// No top bar: back, forward, refresh, search and the account float over the page.
     pub hide_header: bool,
+    /// On the iBaila screen the sidebar is hidden, and slides in while the pointer is at the
+    /// window's left edge or over it.
+    pub sidebar_autohide: bool,
     /// New pages rise this many px as they fade in.
     pub page_rise_px: f32,
     /// Album and playlist pages open under their art, at this opacity, fading out down the header.
@@ -1958,6 +1961,7 @@ impl Default for AppStyle {
             page_wash_color: String::new(),
             settings_corner: false,
             hide_header: false,
+            sidebar_autohide: false,
             page_rise_px: 0.0,
             immersive_header: None,
             header_title_px: 40.0,
