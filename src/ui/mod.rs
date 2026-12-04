@@ -2283,7 +2283,7 @@ impl eframe::App for App {
                 // Out of the way: it slides over the page while the pointer asks for it.
                 let t = theme::anim_bool(&ctx, "ibaila-side", ibaila::side_wanted(&ctx), 0.2);
                 if t > 0.01 {
-                    let rect = egui::Rect::from_min_size(egui::pos2(screen.left() - side_w * (1.0 - t), screen.top()), egui::vec2(side_w, screen.height() - self.bar_height()));
+                    let rect = egui::Rect::from_min_size(egui::pos2(screen.left() - side_w * (1.0 - t), screen.top()), egui::vec2(side_w, screen.height()));
                     ctx.data_mut(|d| d.insert_temp(egui::Id::new("ibaila-side-rect"), rect));
                     egui::Area::new(egui::Id::new("ibaila-side")).order(egui::Order::Foreground).fixed_pos(rect.min).show(&ctx, |ui| {
                         ui.allocate_rect(rect, egui::Sense::click_and_drag());

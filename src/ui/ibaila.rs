@@ -22,13 +22,24 @@ pub fn page(app: &mut App, ui: &mut Ui, _now: f64) {
     let list_y = area.top() + ((area.height() - list_h) / 2.0).max(8.0);
     queue_list(app, ui, Rect::from_min_size(pos2(list_x, list_y), vec2(LIST_W, list_h)));
     let mid = Rect::from_min_max(pos2(list_x + LIST_W + 40.0, area.top()), pos2(area.right() - 24.0, area.bottom()));
-    // While the lyrics are up they take the middle: the carousel steps aside.
-    if lyrics_up(app, ui.ctx()) {
-        lyric_overlay(app, ui, mid);
-    } else {
+    // The albums and the lyrics are each switched on or off by a button; with both up, the
+    // lyrics go above the carousel.
+    let albums = albums_on(ui.ctx());
+    if albums {
         carousel(app, ui, mid);
     }
+    if lyrics_up(app, ui.ctx()) {
+        lyric_overlay(app, ui, mid, albums);
+    }
     panel(app, ui, mid);
+}
+
+fn albums_id() -> egui::Id {
+    egui::Id::new("ibaila-albums-on")
+}
+
+fn albums_on(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(albums_id())).unwrap_or(true)
 }
 
 fn lyrics_id() -> egui::Id {
@@ -57,17 +68,20 @@ pub fn video_background(app: &mut App, ui: &mut Ui, area: Rect) -> bool {
     let Some(video) = app.shown_video().cloned() else { return false };
     let Some(tex) = super::nowplaying::video_frame(app, ui.ctx(), &video) else { return false };
     let [w, h] = tex.size();
-    let k = (area.width() / w.max(1) as f32).max(area.height() / h.max(1) as f32);
+    // Without the black bars encoded into the picture, as far as they've been told apart.
+    let uv = app.video_content.unwrap_or(Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)));
+    let (cw, ch) = (w as f32 * uv.width(), h as f32 * uv.height());
+    let k = (area.width() / cw.max(1.0)).max(area.height() / ch.max(1.0));
     let painter = ui.painter().with_clip_rect(area);
-    let rect = Rect::from_center_size(area.center(), vec2(w as f32 * k, h as f32 * k));
-    painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    let rect = Rect::from_center_size(area.center(), vec2(cw * k, ch * k));
+    painter.image(tex.id(), rect, uv, Color32::WHITE);
     // Keeps the list and the cards readable over a bright picture.
     painter.rect_filled(area, 0.0, theme::shade(0.38));
     true
 }
 
 /// The line being sung, big, over the video: the words already sung bright, the rest dim.
-fn lyric_overlay(app: &mut App, ui: &mut Ui, area: Rect) {
+fn lyric_overlay(app: &mut App, ui: &mut Ui, area: Rect, high: bool) {
     let Some(video) = app.shown_video().map(|t| t.id.clone()) else { return };
     let Some((id, set)) = app.lyrics.as_ref() else { return };
     // Only this song's, not the last one's while the new ones come.
@@ -98,7 +112,8 @@ fn lyric_overlay(app: &mut App, ui: &mut Ui, area: Rect) {
     }
     let painter = ui.painter();
     let galley = painter.layout_job(job);
-    let origin = pos2(area.center().x - galley.size().x / 2.0, area.center().y - galley.size().y / 2.0);
+    let y = if high { area.top() + area.height() * 0.14 } else { area.center().y - galley.size().y / 2.0 };
+    let origin = pos2(area.center().x - galley.size().x / 2.0, y);
     // A soft shadow keeps it readable over a bright picture.
     painter.galley(origin + vec2(0.0, 2.0), galley.clone(), Color32::from_black_alpha(110));
     painter.galley(origin, galley, bright);
@@ -398,8 +413,9 @@ fn carousel(app: &mut App, ui: &mut Ui, mid: Rect) {
             None => face.rounded(&painter, art, 15.0 * k, None, theme::glass(0.1)),
         }
         face.outline(&painter, body, 22.0 * k, theme::glass(0.22));
-        face.text(&painter, w / 2.0, art.bottom() + 17.0 * k, w - 20.0 * k, &c.title, 14.0 * k, true, true, theme::text());
-        face.text(&painter, w / 2.0, art.bottom() + 37.0 * k, w - 20.0 * k, &c.subtitle, 12.0 * k, false, true, theme::with_alpha(theme::text(), 0.6));
+        let tw = w - 26.0 * k;
+        face.text(&painter, w / 2.0, art.bottom() + 17.0 * k, tw, &c.title, 14.0 * k, true, true, theme::text());
+        face.text(&painter, w / 2.0, art.bottom() + 37.0 * k, tw, &c.subtitle, 12.0 * k, false, true, theme::with_alpha(theme::text(), 0.6));
         // Dimmer with distance.
         face.rounded(&painter, body, 22.0 * k, None, theme::shade((0.16 * a).min(0.5)));
         let resp = ui.interact(rect, id.with(("card", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -556,8 +572,11 @@ impl Face {
     fn text(&self, painter: &egui::Painter, x: f32, y: f32, width: f32, text: &str, size: f32, bold: bool, center: bool, color: Color32) {
         let s = self.scale(x / self.w);
         let font = if bold { theme::semibold(size * s) } else { theme::regular(size * s) };
+        // The room it has on screen: between where its two ends land, not as flat px.
+        let (a, b) = if center { (x - width / 2.0, x + width / 2.0) } else { (x, x + width) };
+        let room = (self.project_px(b, y).x - self.project_px(a, y).x).abs();
         let job = egui::text::LayoutJob {
-            wrap: egui::text::TextWrapping { max_width: width * s, max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') },
+            wrap: egui::text::TextWrapping { max_width: room.max(8.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') },
             ..egui::text::LayoutJob::single_section(text.to_owned(), egui::TextFormat::simple(font, color))
         };
         let galley = painter.layout_job(job);
@@ -748,52 +767,91 @@ fn floating_controls(app: &mut App, ui: &mut Ui, bar: Rect, _now: f64) {
 
     let search_id = egui::Id::new("ibaila-search-open");
     let open = ctx.data(|d| d.get_temp::<bool>(search_id)).unwrap_or(false);
-    if round_button(ui, pos2(bar.right() - 64.0, by), 20.0, "search", open, "Search", |ui, c, col| widgets::icon_at(ui, c, icon::SEARCH, 17.0, col)).clicked() {
-        ctx.data_mut(|d| d.insert_temp(search_id, !open));
-        ctx.data_mut(|d| d.insert_temp(search_id.with("focus"), !open));
+    let t = theme::ease_out(theme::anim_bool(&ctx, "ibaila-search-t", open, 0.3));
+    // While the field is out the other round buttons give it their room.
+    let buttons = t < 0.02;
+    if buttons && round_button(ui, pos2(bar.right() - 64.0, by), 20.0, "search", false, "Search", |ui, c, col| widgets::icon_at(ui, c, icon::SEARCH, 17.0, col)).clicked() {
+        ctx.data_mut(|d| d.insert_temp(search_id, true));
+        ctx.data_mut(|d| d.insert_temp(search_id.with("focus"), true));
     }
 
-    video_switch(app, ui, pos2(bar.right() - 108.0, by));
-    // Lyrics over the video, and the carousel out of their way, on or off.
-    if app.shown_video().is_some() {
-        let on = ctx.data(|d| d.get_temp::<bool>(lyrics_id())).unwrap_or(true);
-        if round_button(ui, pos2(bar.right() - 152.0, by), 20.0, "lyrics-over", on, "Lyrics", |ui, c, col| widgets::icon_at(ui, c, icon::MIC_VOCAL, 17.0, col)).clicked() {
-            ctx.data_mut(|d| d.insert_temp(lyrics_id(), !on));
+    video_switch(app, ui, pos2(bar.right() - 108.0, by), buttons);
+    if app.page == Page::Ibaila && buttons {
+        // The album carousel, on or off.
+        let albums = albums_on(&ctx);
+        let grid = |ui: &Ui, c: Pos2, col: Color32| {
+            for (dx, dy) in [(-4.5, -4.5), (4.5, -4.5), (-4.5, 4.5), (4.5, 4.5)] {
+                ui.painter().rect_stroke(Rect::from_center_size(c + vec2(dx, dy), vec2(7.0, 7.0)), 2.0, egui::Stroke::new(1.5, col), egui::StrokeKind::Inside);
+            }
+        };
+        if round_button(ui, pos2(bar.right() - 152.0, by), 20.0, "albums", albums, "Albums", grid).clicked() {
+            ctx.data_mut(|d| d.insert_temp(albums_id(), !albums));
+        }
+        // Lyrics over the video, on or off.
+        if app.shown_video().is_some() {
+            let on = ctx.data(|d| d.get_temp::<bool>(lyrics_id())).unwrap_or(true);
+            if round_button(ui, pos2(bar.right() - 196.0, by), 20.0, "lyrics-over", on, "Lyrics", |ui, c, col| widgets::icon_at(ui, c, icon::MIC_VOCAL, 17.0, col)).clicked() {
+                ctx.data_mut(|d| d.insert_temp(lyrics_id(), !on));
+            }
         }
     }
-    if open {
-        search_field(app, ui, bar);
+    if t >= 0.02 {
+        search_field(app, ui, bar, by, t, open);
     }
 }
 
-/// The search field over the player, for what the top bar's box did.
-fn search_field(app: &mut App, ui: &mut Ui, bar: Rect) {
+/// The search field: grows out of the search button to the left when it's clicked, and
+/// folds back into it. Enter shows the results in the panel.
+fn search_field(app: &mut App, ui: &mut Ui, bar: Rect, by: f32, t: f32, open: bool) {
     let ctx = ui.ctx().clone();
     let id = egui::Id::new("ibaila-search-open");
-    let w = (bar.width() - 170.0).clamp(180.0, 470.0);
-    let r = Rect::from_min_size(pos2(bar.left() + 4.0, bar.top() - 52.0), vec2(w, 40.0));
+    let right = bar.right() - 64.0 + 20.0;
+    let full = (bar.width() * 0.72).clamp(260.0, 560.0);
+    let r = Rect::from_min_max(pos2(right - (40.0 + (full - 40.0) * t), by - 20.0), pos2(right, by + 20.0));
     frost(ui, r, 20.0);
-    ui.painter().rect_filled(r, 20.0, theme::glass(0.16));
+    ui.painter().rect_filled(r, 20.0, theme::glass(0.14 + 0.06 * t));
     ui.painter().rect_stroke(r, 20.0, egui::Stroke::new(1.0, theme::glass(0.2)), egui::StrokeKind::Inside);
-    widgets::icon_at(ui, pos2(r.left() + 22.0, r.center().y), icon::SEARCH, 15.0, theme::with_alpha(theme::text(), 0.7));
-    let inner = Rect::from_min_max(pos2(r.left() + 42.0, r.top() + 6.0), pos2(r.right() - 16.0, r.bottom() - 6.0));
+    // The magnifier slides from the button's middle to the field's start.
+    let icon_at = pos2(egui::lerp(r.right() - 20.0..=r.left() + 24.0, t), r.center().y);
+    widgets::icon_at(ui, icon_at, icon::SEARCH, 17.0, theme::with_alpha(theme::text(), 0.55 + 0.35 * (1.0 - t)));
+    let hit = ui.interact(Rect::from_center_size(icon_at, vec2(36.0, 36.0)), id.with("icon"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    if hit.clicked() && open {
+        ctx.data_mut(|d| d.insert_temp(id, false));
+    }
+    if t < 0.75 || !open {
+        return;
+    }
+    // The text on the field's middle line, clear of the magnifier.
+    let inner = Rect::from_min_max(pos2(r.left() + 46.0, r.top()), pos2(r.right() - 18.0, r.bottom()));
     let mut text = std::mem::take(&mut app.search_text);
-    let resp = ui.put(inner, egui::TextEdit::singleline(&mut text).hint_text("Search songs, albums, artists").frame(egui::Frame::NONE).font(theme::regular(14.0)).desired_width(inner.width()));
+    let resp = ui.put(
+        inner,
+        egui::TextEdit::singleline(&mut text)
+            .hint_text(RichText::new("Search songs, albums, artists").color(theme::with_alpha(theme::text(), 0.45)))
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
+            .vertical_align(egui::Align::Center)
+            .font(theme::regular(14.5))
+            .desired_width(inner.width())
+            .min_size(inner.size()),
+    );
     app.search_text = text;
     if ctx.data_mut(|d| d.remove_temp::<bool>(id.with("focus"))).unwrap_or(false) {
         resp.request_focus();
     }
     let q = app.search_text.trim().to_owned();
-    if resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !q.is_empty() {
+    let entered = ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    if resp.lost_focus() && entered && !q.is_empty() {
         open_search(app, &ctx, q);
     }
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && resp.has_focus() {
+    // Esc, or clicking away from an empty field, folds it back up.
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || (resp.lost_focus() && !entered && app.search_text.trim().is_empty()) {
         ctx.data_mut(|d| d.insert_temp(id, false));
     }
 }
 
 /// The switch for the song's music video, and turning it on by itself on this screen.
-fn video_switch(app: &mut App, ui: &mut Ui, c: Pos2) {
+fn video_switch(app: &mut App, ui: &mut Ui, c: Pos2, draw: bool) {
     let ctx = ui.ctx().clone();
     let (off_id, auto_id, was_id) = (egui::Id::new("ibaila-video-off"), egui::Id::new("ibaila-video-auto"), egui::Id::new("ibaila-video-was-auto"));
     let on = app.video_picked();
@@ -821,6 +879,9 @@ fn video_switch(app: &mut App, ui: &mut Ui, c: Pos2) {
             d.insert_temp(was_id, true);
         });
         set_video(app, true);
+    }
+    if !draw {
+        return;
     }
     let resp = round_button(ui, c, 20.0, "video", on, "Video", |ui, c, col| {
         let r = Rect::from_center_size(c, vec2(18.0, 13.0));

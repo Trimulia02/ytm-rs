@@ -353,7 +353,7 @@
     "card_fill": 0.0,
     "card_stroke": 0.0,
     "nav": "pill",
-    "settings_corner": true,
+    "settings_corner": false,
     "hide_header": true,
     "sidebar_autohide": true
   }
